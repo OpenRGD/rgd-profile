@@ -78,6 +78,19 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_archive(out.getvalue())
 
+    def test_ambiguous_project_root_matches_console_boundary(self):
+        for names in (
+            (DESCRIPTION, "extra/nested/" + DESCRIPTION),
+            ("prefix" + DESCRIPTION,),
+            ("extra/nested/" + DESCRIPTION,),
+        ):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                for name in names:
+                    archive.writestr(name, "{}")
+            with self.assertRaises(ValueError):
+                read_archive(out.getvalue())
+
     def test_http_session_and_export(self):
         w = Workspace(self.core)
         server, token = create_server(w)

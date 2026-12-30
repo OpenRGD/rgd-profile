@@ -34,4 +34,4 @@ No network service is required after installation. Stop with Ctrl+C. Session dra
 
     python -m unittest discover -s tests -v
 
-Tests use the actual pinned Core seed and CLI, compare changed bytes, reimport the exported document independently, refuse a changed source root and invalid archive paths, and exercise the real local HTTP flow. Console reimport, full browser usability, semantic Cognition consumption and distribution admission are separate pending acceptance steps.
+Tests use the actual pinned Core seed and CLI, compare changed bytes, reimport the exported document independently, refuse a changed source root and invalid archive paths, and exercise the real local HTTP flow. The Python 3.12 CI additionally uses the installed entry point in Chromium and sends its exact downloaded RGD archive to the existing pinned Console import test, without changing Console or its importer. CI evidence is required before accepting PROFILE-01A. Semantic Cognition consumption and distribution admission remain separate.

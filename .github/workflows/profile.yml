@@ -21,3 +21,42 @@ jobs:
           python -m pip install --no-deps /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl
       - name: Core-backed source and HTTP acceptance
         run: python -I -m unittest discover -s tests -v
+
+      - name: Install browser used by Console acceptance
+        if: matrix.python == '3.12'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/profile-playwright" --no-save --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/profile-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real browser and portable export
+        if: matrix.python == '3.12'
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile-acceptance"
+          PROFILE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/profile-playwright/node_modules/playwright" \
+          PROFILE_EXPORTED_RGD="$RUNNER_TEMP/profile-acceptance/profile-revision.rgd" \
+          node tests/browser_acceptance.mjs
+      - name: Checkout the existing Console importer
+        if: matrix.python == '3.12'
+        uses: actions/checkout@v4
+        with:
+          repository: OpenRGD/rgd-console
+          ref: 23cea43ddbac0686d1e207b762e8216fd92c4293
+          path: console-source
+          persist-credentials: false
+      - name: Reimport exact Profile browser export in Console
+        if: matrix.python == '3.12'
+        run: |
+          export CONSOLE_BODY_FIXTURE_ZIP="$RUNNER_TEMP/profile-acceptance/profile-revision.rgd"
+          export CONSOLE_BODY_FIXTURE_JSON="$RUNNER_TEMP/profile-acceptance/console-import.json"
+          cargo test --manifest-path console-source/services/api/Cargo.toml model_import::tests::export_nominal_body_fixture -- --ignored --exact --nocapture
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          archive = Path(os.environ["CONSOLE_BODY_FIXTURE_ZIP"]).read_bytes()
+          model = json.loads(Path(os.environ["CONSOLE_BODY_FIXTURE_JSON"]).read_text())
+          assert model["source_sha256"] == "sha256:" + hashlib.sha256(archive).hexdigest()
+          assert model["source_format"] == "openrgd-source-profile-zip"
+          assert model["profile_state"] == "structurally_inspected"
+          assert model["integrity_state"] == "canonical_not_verified"
+          assert not model["missing_modules"]
+          print("PASS exact browser export consumed by existing Console importer")
+          PY

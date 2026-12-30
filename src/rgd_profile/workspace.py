@@ -41,11 +41,14 @@ def collision_key(name):
 
 
 def normalize_project(files):
-    roots = [p[:-len(DESCRIPTION)] for p in files
-             if p == DESCRIPTION or (p.endswith("/" + DESCRIPTION) and len(p.split("/")) == 4)]
+    # Match the Console importer's root discovery, including ambiguous
+    # suffix matches. Reject a second or deeply nested profile before export.
+    roots = [p[:-len(DESCRIPTION)] for p in files if p.endswith(DESCRIPTION)]
     if len(roots) != 1:
         raise ValueError("Expected one RGD project with a Foundation description.")
     prefix = roots[0]
+    if prefix and (not prefix.endswith("/") or "/" in prefix[:-1]):
+        raise ValueError("Ambiguous project root.")
     if any(not p.startswith(prefix) for p in files):
         raise ValueError("Archive contains files outside the selected project.")
     return {p[len(prefix):]: data for p, data in files.items()}
@@ -60,6 +63,10 @@ def read_archive(raw):
             if len(archive.infolist()) > MAX_ENTRIES:
                 raise ValueError("Too many archive entries.")
             for entry in archive.infolist():
+                # ZipInfo can silently truncate a filename at NUL. The exact
+                # source name must agree before it is accepted or repackaged.
+                if entry.orig_filename != entry.filename:
+                    raise ValueError("Ambiguous archive filename.")
                 name = safe_path(entry.filename[:-1] if entry.is_dir() else entry.filename)
                 key = collision_key(name)
                 mode = entry.external_attr >> 16
