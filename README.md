@@ -1,9 +1,37 @@
-# rgd-studio
+# RGD Profile
 
-Part of the **OpenRGD Ecosystem**  
-https://openrgd.org
+Independent OpenRGD profile viewer and canonical authoring workspace. Candidate v0.1, PROFILE-01A.
 
-This repository is reserved for future tooling, converters, and interoperability layers
-that extend the RGD Cognitive Bios standard into real-world robotics workflows.
+Open a local ZIP/RGD document or create a reference project using Core. Inspect source files, review a public-name or soft Orchestra preference change, confirm a new revision, verify it through Core, and download an ordinary ZIP-packaged RGD document. The original source remains intact.
 
-*This repo was auto-reserved as part of the namespace protection strategy.*
+## Run locally from source
+
+Use a fresh Python 3.10+ virtual environment. Install the exact reviewed Core source (the VCS installation metadata is checked by Profile):
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install "rgd @ git+https://github.com/OpenRGD/openrgd.git@2647c38320b3085a932a0c1eab3d9b1b3aa46e24"
+    python -m pip install .
+    rgd-profile
+
+Use the displayed loopback URL, or preload an explicitly chosen project with:
+
+    rgd-profile --project /path/to/project.rgd
+
+No network service is required after installation. Stop with Ctrl+C. Session drafts live in memory; download the verified revision before closing. Reimport a saved revision to continue editing. The browser does not choose filesystem paths for the server. Use only a trusted local user and environment; the session token is not multi-user IAM or OS process isolation.
+
+## Contract boundaries
+
+- Core 0.1.1 at the exact reviewed source revision owns init, hash, hash --write and check. Profile does not compute canonical hashes or replace Core validators.
+- Profile edits only the existing public name and two soft preferences on the unique default Orchestra profile, preserving all other source bytes except the Core-managed manifest. JSONC source-span edits preserve comments and unknown fields. Missing or ambiguous fields are not editable.
+- Invalid, partial or mismatched profiles are inspection-only. Structural verification does not establish semantic conformance, calibration, physical safety, verified identity or permission to operate. The kernel may not select a displayed declaration; the UI reports that fact.
+- The portable revision is a local unsigned candidate, not an attested or active profile. Do not treat inherited identity literals or any preserved external proof as valid for the new source root. No re-signing or enrollment. Import into Console remains a separate explicit action.
+- Archives preserve file bytes, not ZIP metadata or empty directories. Limits follow current Console: 8 MiB ZIP, 16 MiB extracted, 256 entries, 2 MiB per JSONC. No link, traversal, encrypted entry or ambiguous root. Directory import requires a local regular project directory, not a Git checkout or active runtime directory. The local user is responsible for selecting a shareable source document without secrets; no automatic template de-identification is claimed.
+- Future Profile AI, template identity detachment, common UI declaration and deployment are separate. No runtime dependency on Profile for Cognition.
+- Distribution identity proposed: org.openrgd.profile, 0.1.0, model_tooling / operator_interface, interpreted_module / on_demand. Namespace delegation, common multifile packaging/provenance, admitted wheel installation and Console opening are pending owner acceptance. No fabricated module.openrgd.json, private installer, plugin loader or production catalog entry.
+
+## Acceptance
+
+    python -m unittest discover -s tests -v
+
+Tests use the actual pinned Core seed and CLI, compare changed bytes, reimport the exported document independently, refuse a changed source root and invalid archive paths, and exercise the real local HTTP flow. The Python 3.12 CI additionally uses the installed entry point in Chromium and sends its exact downloaded RGD archive to the existing pinned Console import test, without changing Console or its importer. CI evidence is required before accepting PROFILE-01A. Semantic Cognition consumption and distribution admission remain separate.
