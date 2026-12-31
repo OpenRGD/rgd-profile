@@ -1,4 +1,4 @@
-name: PROFILE-01A
+name: PROFILE-01A.1
 on:
   pull_request:
 permissions:
@@ -16,7 +16,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install reviewed Core and Profile wheel
         run: |
-          python -m pip install "rgd @ git+https://github.com/OpenRGD/openrgd.git@2647c38320b3085a932a0c1eab3d9b1b3aa46e24"
+          python -m pip install -r requirements.txt
           python -m pip wheel --no-deps . -w /tmp/profile-dist
           python -m pip install --no-deps /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl
       - name: Core-backed source and HTTP acceptance
@@ -34,6 +34,13 @@ jobs:
           PROFILE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/profile-playwright/node_modules/playwright" \
           PROFILE_EXPORTED_RGD="$RUNNER_TEMP/profile-acceptance/profile-revision.rgd" \
           node tests/browser_acceptance.mjs
+      - name: Same browser acceptance through stateless Preview transport
+        if: matrix.python == '3.12'
+        run: |
+          PROFILE_BROWSER_MODE=preview \
+          PROFILE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/profile-playwright/node_modules/playwright" \
+          PROFILE_EXPORTED_RGD="$RUNNER_TEMP/profile-acceptance/profile-preview-revision.rgd" \
+          node tests/browser_acceptance.mjs
       - name: Checkout the existing Console importer
         if: matrix.python == '3.12'
         uses: actions/checkout@v4
@@ -45,7 +52,7 @@ jobs:
       - name: Reimport exact Profile browser export in Console
         if: matrix.python == '3.12'
         run: |
-          export CONSOLE_BODY_FIXTURE_ZIP="$RUNNER_TEMP/profile-acceptance/profile-revision.rgd"
+          export CONSOLE_BODY_FIXTURE_ZIP="$RUNNER_TEMP/profile-acceptance/profile-preview-revision.rgd"
           export CONSOLE_BODY_FIXTURE_JSON="$RUNNER_TEMP/profile-acceptance/console-import.json"
           cargo test --manifest-path console-source/services/api/Cargo.toml model_import::tests::export_nominal_body_fixture -- --ignored --exact --nocapture
           python - <<'PY'

@@ -1,11 +1,22 @@
 "use strict";
 const $ = id => document.getElementById(id);
-let session = location.hash.slice(1);
-if (session) {
-  sessionStorage.setItem("rgd-profile-session", session);
-  history.replaceState(null, "", "/");
-} else session = sessionStorage.getItem("rgd-profile-session") || "";
+const hosted = document.body.dataset.mode === "preview";
+const uploadLimit = hosted ? 3000000 : 8*1024*1024;
+let session = "";
+if (!hosted) {
+  session = location.hash.slice(1);
+  if (session) {
+    sessionStorage.setItem("rgd-profile-session", session);
+    history.replaceState(null, "", "/");
+  } else session = sessionStorage.getItem("rgd-profile-session") || "";
+} else {
+  $("workspace-mode").textContent = "OpenRGD · Protected preview";
+  $("preview-note").hidden = false;
+  $("footer").textContent = "Local unsigned candidate · no robot activation. Download before leaving this tab.";
+}
 let state = null, busy = false;
+// Hosted drafts are tab-memory only: no cookies, browser storage or remote store.
+let previewArchive = null, previewChanges = null, previewExport = null;
 function el(tag, text, cls) {
   const item = document.createElement(tag);
   if (text !== undefined) item.textContent = text;
@@ -15,7 +26,62 @@ function el(tag, text, cls) {
 function message(text, error=false) {
   $("message").textContent = text; $("message").className = error ? "error" : "";
 }
+function fileBase64(file) {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Cannot read selected archive."));
+    reader.onload = () => resolve(String(reader.result).split(",",2)[1]);
+    reader.readAsDataURL(file);
+  });
+}
+function zipBlob(encoded) {
+  return new Blob([Uint8Array.from(atob(encoded), c=>c.charCodeAt(0))], {type:"application/zip"});
+}
+async function previewRequest(path, data) {
+  if (path === "/api/export") {
+    if (!previewExport || data.base !== state?.base || !state?.saved)
+      throw new Error("No verified candidate to export.");
+    return zipBlob(previewExport);
+  }
+  if (path === "/api/state") {
+    const r = await fetch("/api/state", {cache:"no-store"});
+    if (!r.ok) throw new Error("Protected preview unavailable.");
+    return r.json();
+  }
+  const op = path.split("/").pop();
+  let original = previewArchive;
+  let input;
+  if (op === "new") input = {op,name:data.name};
+  else if (op === "import") {
+    if (data.size > uploadLimit) throw new Error("Preview archive exceeds 3 MB.");
+    original = await fileBase64(data);
+    input = {op,archive:original};
+  } else {
+    if (!original) throw new Error("Open an RGD document first.");
+    input = {op,archive:original,...data};
+    if (op === "confirm") input.changes = previewChanges;
+  }
+  const r = await fetch("/api/preview", {
+    method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Profile-Preview":"1"},
+    body:JSON.stringify(input)
+  });
+  const result = await r.json().catch(()=>({error:"Preview response unavailable."}));
+  if (!r.ok) throw new Error(result.error || "Preview request failed.");
+  if (op === "document") return {text:result.text};
+  if (op === "new" || op === "import") {
+    previewArchive = op === "new" ? result.archive : original;
+    previewChanges = null; previewExport = null;
+  } else if (op === "propose") {
+    previewChanges = structuredClone(data.changes); previewExport = null;
+  } else if (op === "discard") {
+    previewChanges = null;
+  } else if (op === "confirm") {
+    previewExport = result.archive; previewChanges = null;
+  }
+  return result.state;
+}
 async function request(path, data, binary=false) {
+  if (hosted) return previewRequest(path,data);
   const opts = {headers: {"X-Profile-Session": session}, cache: "no-store"};
   if (data !== undefined) {
     opts.method = "POST";
@@ -97,7 +163,7 @@ async function perform(fn) {
 function resetSource() { $("document-title").textContent="Source viewer";$("source").textContent="Select a document to view its original source."; }
 $("file").addEventListener("change", () => {
   const file=$("file").files[0]; $("file").value="";
-  if(file) perform(async () => {if(file.size>8*1024*1024)throw new Error("Archive exceeds 8 MiB.");render(await request("/api/import",file,true));resetSource();});
+  if(file) perform(async () => {if(file.size>uploadLimit)throw new Error(hosted?"Preview archive exceeds 3 MB.":"Archive exceeds 8 MiB.");render(await request("/api/import",file,true));resetSource();});
 });
 $("new").addEventListener("submit", e => {e.preventDefault();perform(async()=>{render(await request("/api/new",{name:$("name").value}));resetSource();});});
 $("edit").addEventListener("submit", e => {

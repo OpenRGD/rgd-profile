@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RGD Profile</title><link rel="stylesheet" href="/style.css"></head>
-<body>
-<header><div class="brand"><span class="mark">R</span><div><h1>RGD Profile</h1><p>OpenRGD · Local workspace</p></div></div><span class="chip">v0.1</span></header>
+<body data-mode="local">
+<header><div class="brand"><span class="mark">R</span><div><h1>RGD Profile</h1><p id="workspace-mode">OpenRGD · Local workspace</p></div></div><span class="chip">v0.1</span></header>
 <main>
 <section class="toolbar" aria-label="Open project">
 <div><h2>Robot profile</h2><p>Open a portable RGD project or start from the Core reference.</p></div>
 <label class="button secondary">Import RGD / ZIP<input type="file" id="file" accept=".rgd,.zip"></label>
 <form id="new"><label for="name" class="sr">Project name</label><input id="name" placeholder="New project name" maxlength="48" required><button>Create from Core</button></form>
 </section>
+<p id="preview-note" hidden>Protected preview · Test documents only · ZIP/RGD up to 3 MB. Your draft is held in this browser tab; download before closing or reloading.</p>
 <p id="message" role="status" aria-live="polite"></p>
 <div id="workspace" hidden>
 <section id="status" class="status"></section>
@@ -21,5 +22,5 @@
 </div></div>
 </div>
 <section class="empty" id="empty"><h2>Your robot, your profile</h2><p>Open the document to explore its persona, preferences, body and protected declarations.</p></section>
-</main><footer>Source revisions are independent from operational activation. Close the local process to end the session.</footer>
+</main><footer id="footer">Source revisions are independent from operational activation. Close the local process to end the session.</footer>
 <script src="/app.js" defer></script></body></html>

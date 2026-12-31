@@ -9,7 +9,10 @@ const {chromium} = createRequire(import.meta.url)(process.env.PROFILE_PLAYWRIGHT
 const destination = process.env.PROFILE_EXPORTED_RGD;
 assert(destination && path.isAbsolute(destination), "Explicit export destination required");
 
-const server = spawn("rgd-profile", ["--no-browser"], {stdio:["ignore","pipe","pipe"]});
+const previewMode = process.env.PROFILE_BROWSER_MODE === "preview";
+const server = previewMode
+  ? spawn("python", ["tests/serve_preview.py"], {stdio:["ignore","pipe","pipe"]})
+  : spawn("rgd-profile", ["--no-browser"], {stdio:["ignore","pipe","pipe"]});
 let browser;
 let stderr = "";
 server.stderr.on("data", chunk => {stderr += chunk.toString();});
@@ -21,7 +24,7 @@ try {
     server.once("exit", code => {clearTimeout(timer);reject(new Error("Profile exited: "+code+" "+stderr.slice(-1000)));});
     server.stdout.on("data", chunk => {
       output += chunk.toString();
-      const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);
+      const match = output.match(previewMode ? /http:\/\/127\.0\.0\.1:\d+\// : /http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);
       if (match) {clearTimeout(timer);resolve(match[0]);}
     });
   });
@@ -74,6 +77,17 @@ try {
   assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
   await page.getByRole("button",{name:"02_operation/social_identity.jsonc",exact:true}).click();
   await page.waitForFunction(() => document.querySelector("#source")?.textContent.includes("Profile Browser Research"));
+  if (previewMode) {
+    // A separate browser context starts empty; reloading loses tab-only state.
+    const other = await browser.newPage();
+    await other.goto(localUrl);
+    await other.locator("#empty").waitFor({state:"visible"});
+    assert.equal(await other.locator("#workspace").isHidden(), true);
+    await other.close();
+    await page.reload();
+    await page.locator("#empty").waitFor({state:"visible"});
+    assert.equal(await page.locator("#workspace").isHidden(), true);
+  }
   assert.deepEqual(errors,[]);
   console.log("PASS installed Profile + real Core + Chromium: create, discard, edit, verify, export, reimport");
   console.log("Source root:",revision);

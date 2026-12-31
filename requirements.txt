@@ -1,0 +1,3 @@
+# Hosted adapter only. The local distribution's pyproject remains unchanged.
+Flask==3.1.3
+rgd @ git+https://github.com/OpenRGD/openrgd.git@2647c38320b3085a932a0c1eab3d9b1b3aa46e24

@@ -1,0 +1,14 @@
+{
+  "framework": "flask",
+  "functions": {
+    "app.py": {
+      "maxDuration": 120,
+      "includeFiles": "src/rgd_profile/static/**"
+    }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  }
+}

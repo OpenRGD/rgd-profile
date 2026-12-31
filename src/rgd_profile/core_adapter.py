@@ -24,6 +24,10 @@ class CoreAdapter:
             dist = metadata.distribution("rgd")
             provenance = json.loads(dist.read_text("direct_url.json") or "{}")
             vcs = provenance.get("vcs_info", {})
+            # Hosted runtimes may vendor site-packages outside the interpreter's
+            # isolated search path. Only the installed distribution's trusted
+            # root is forwarded, never a document-derived path or PYTHONPATH.
+            self.package_root = Path(dist.locate_file("")).resolve()
         except (metadata.PackageNotFoundError, ValueError, TypeError) as exc:
             raise CoreError("Install the pinned Core in this environment.") from exc
         if (dist.version != CORE_VERSION or provenance.get("url") not in CORE_URLS
@@ -37,7 +41,10 @@ class CoreAdapter:
                    "NO_COLOR": "1", "TERM": "dumb"}
             try:
                 result = subprocess.run(
-                    [sys.executable, "-I", "-m", "openrgd.main", "--quiet", *map(str, args)],
+                    [sys.executable, "-I", "-c",
+                     "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); "
+                     "runpy.run_module('openrgd.main',run_name='__main__',alter_sys=True)",
+                     str(self.package_root), "--quiet", *map(str, args)],
                     cwd=cwd or private, env=env, stdin=subprocess.DEVNULL,
                     capture_output=True, timeout=30, check=False,
                 )

@@ -35,3 +35,26 @@ No network service is required after installation. Stop with Ctrl+C. Session dra
     python -m unittest discover -s tests -v
 
 Tests use the actual pinned Core seed and CLI, compare changed bytes, reimport the exported document independently, refuse a changed source root and invalid archive paths, and exercise the real local HTTP flow. The Python 3.12 CI additionally uses the installed entry point in Chromium and sends its exact downloaded RGD archive to the existing pinned Console import test, without changing Console or its importer. CI evidence is required before accepting PROFILE-01A. Semantic Cognition consumption and distribution admission remain separate.
+
+
+## PROFILE-01A.1 — protected hosted Preview
+
+The same workspace, UI assets and pinned Core CLI are used in both modes. The
+root Vercel app is a thin Flask transport; its requirements are separate from
+the local module packaging. It refuses non-preview environments and unknown
+hosts. Vercel Authentication must protect generated preview URLs. Do not
+attach a custom public domain or use real/private robot documents in this
+candidate. Same-origin JSON requests only.
+
+The browser retains original and exported archives in tab memory; each
+request builds a new private workspace and re-verifies the original through
+Core. A preview commitment binds the original archive bytes, exact changes,
+diff and Core pin. It is not a canonical source root, signature or permission.
+No shared session, persistent file store, database, hosted activation or
+Cognition dependency. Reload clears drafts. Hosted limits are 3 MB archive,
+4.2 MB request, 4.4 MB response; local limits are unchanged.
+
+CI reuses the same Chromium acceptance for local and stateless WSGI modes,
+then sends the actual hosted-mode download to the pinned Console importer.
+Separate checks cover request isolation, changed proposals and production
+refusal. Actual Vercel build and protected remote smoke remain distinct.
