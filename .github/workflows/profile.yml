@@ -1,4 +1,4 @@
-name: PROFILE-01A
+name: PROFILE-01A.1B
 on:
   pull_request:
 permissions:
@@ -16,12 +16,34 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install reviewed Core and Profile wheel
         run: |
-          python -m pip install "rgd @ git+https://github.com/OpenRGD/openrgd.git@2647c38320b3085a932a0c1eab3d9b1b3aa46e24"
+          python -m pip install "tomli==2.2.1; python_version < '3.11'"
+          python - <<'PY'
+          import subprocess, sys
+          from pathlib import Path
+          try:
+              import tomllib
+          except ImportError:
+              import tomli as tomllib
+          deps = tomllib.loads(Path("web/pyproject.toml").read_text())["project"]["dependencies"]
+          subprocess.run([sys.executable, "-m", "pip", "install", *deps], check=True)
+          PY
           python -m pip wheel --no-deps . -w /tmp/profile-dist
           python -m pip install --no-deps /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl
       - name: Core-backed source and HTTP acceptance
         run: python -I -m unittest discover -s tests -v
 
+      - name: Stage shared source for the Vercel deployment root
+        if: matrix.python == '3.12'
+        run: |
+          python web/stage.py
+          VERCEL_ENV=preview VERCEL_URL=rgd-profile-test.vercel.app python - <<'PY'
+          from web.app import app
+          response = app.test_client().get("/api/state", base_url="https://rgd-profile-test.vercel.app")
+          assert response.status_code == 200, response.get_data(as_text=True)
+          assert response.json["base"] is None
+          health = app.test_client().get("/api/health", base_url="https://rgd-profile-test.vercel.app")
+          assert health.status_code == 200 and health.json["reference_roundtrip"] == "VERIFIED", health.get_data(as_text=True)
+          PY
       - name: Install browser used by Console acceptance
         if: matrix.python == '3.12'
         run: |
@@ -34,6 +56,13 @@ jobs:
           PROFILE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/profile-playwright/node_modules/playwright" \
           PROFILE_EXPORTED_RGD="$RUNNER_TEMP/profile-acceptance/profile-revision.rgd" \
           node tests/browser_acceptance.mjs
+      - name: Same browser acceptance through stateless Preview transport
+        if: matrix.python == '3.12'
+        run: |
+          PROFILE_BROWSER_MODE=preview \
+          PROFILE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/profile-playwright/node_modules/playwright" \
+          PROFILE_EXPORTED_RGD="$RUNNER_TEMP/profile-acceptance/profile-preview-revision.rgd" \
+          node tests/browser_acceptance.mjs
       - name: Checkout the existing Console importer
         if: matrix.python == '3.12'
         uses: actions/checkout@v4
@@ -45,7 +74,7 @@ jobs:
       - name: Reimport exact Profile browser export in Console
         if: matrix.python == '3.12'
         run: |
-          export CONSOLE_BODY_FIXTURE_ZIP="$RUNNER_TEMP/profile-acceptance/profile-revision.rgd"
+          export CONSOLE_BODY_FIXTURE_ZIP="$RUNNER_TEMP/profile-acceptance/profile-preview-revision.rgd"
           export CONSOLE_BODY_FIXTURE_JSON="$RUNNER_TEMP/profile-acceptance/console-import.json"
           cargo test --manifest-path console-source/services/api/Cargo.toml model_import::tests::export_nominal_body_fixture -- --ignored --exact --nocapture
           python - <<'PY'

@@ -1,7 +1,9 @@
 """One adapter to the exact reviewed Core CLI; no local source-root algorithm."""
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata as metadata
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,17 +20,82 @@ class CoreError(ValueError):
     pass
 
 
+def core_source_inventory(package):
+    """Build/runtime byte comparison, not the canonical RGD document hash."""
+    package = Path(package)
+    if not package.is_dir() or package.is_symlink():
+        raise CoreError("Core package source unavailable.")
+    result = {}
+    total = 0
+    for path in sorted(package.rglob("*")):
+        relative = path.relative_to(package)
+        if "__pycache__" in relative.parts or path.suffix in (".pyc", ".pyo"):
+            continue
+        if path.is_symlink():
+            raise CoreError("Linked Core package source refused.")
+        if path.is_dir():
+            continue
+        if not path.is_file() or len(result) >= 1024:
+            raise CoreError("Invalid Core package source inventory.")
+        raw = path.read_bytes()
+        total += len(raw)
+        if total > 16 * 1024 * 1024:
+            raise CoreError("Core package inventory exceeds limit.")
+        result[relative.as_posix()] = hashlib.sha256(raw).hexdigest()
+    if "main.py" not in result or "core/canonical.py" not in result or "core/profile.py" not in result or "seeds/default/spec/manifest.jsonc" not in result:
+        raise CoreError("Incomplete Core package source.")
+    return result
+
+
 class CoreAdapter:
-    def __init__(self):
+    def __init__(self, *, build_receipt=None):
+        if build_receipt is not None:
+            # The deployment build records the VCS installation metadata
+            # before Vercel bundles/prunes dist-info. Match all actual source
+            # bytes at runtime. The receipt is trusted deployment material,
+            # never part of a user document or a Registry attestation.
+            try:
+                raw = Path(build_receipt).read_bytes()
+                if len(raw) > 1024 * 1024:
+                    raise CoreError("Core build receipt exceeds limit.")
+                receipt = json.loads(raw)
+                if (receipt.get("commit") != CORE_COMMIT or receipt.get("version") != CORE_VERSION
+                        or receipt.get("url") not in CORE_URLS):
+                    raise CoreError("Core build receipt pin mismatch.")
+                spec = importlib.util.find_spec("openrgd")
+                locations = list(spec.submodule_search_locations or []) if spec else []
+                if len(locations) != 1:
+                    raise CoreError("Core runtime package unavailable or ambiguous.")
+                package = Path(locations[0]).resolve()
+                if core_source_inventory(package) != receipt.get("source_files"):
+                    raise CoreError("Core runtime source differs from the verified build.")
+                self.package_root = package.parent
+                return
+            except CoreError:
+                raise
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                raise CoreError("Core build receipt unavailable.") from exc
         try:
             dist = metadata.distribution("rgd")
             provenance = json.loads(dist.read_text("direct_url.json") or "{}")
             vcs = provenance.get("vcs_info", {})
+            # Hosted runtimes may vendor site-packages outside the interpreter's
+            # isolated search path. Only the installed distribution's trusted
+            # root is forwarded, never a document-derived path or PYTHONPATH.
+            self.package_root = Path(dist.locate_file("")).resolve()
         except (metadata.PackageNotFoundError, ValueError, TypeError) as exc:
             raise CoreError("Install the pinned Core in this environment.") from exc
         if (dist.version != CORE_VERSION or provenance.get("url") not in CORE_URLS
                 or vcs.get("vcs") != "git" or vcs.get("commit_id") != CORE_COMMIT):
             raise CoreError("Core provenance mismatch; the reviewed VCS installation is required.")
+        self.source_url = provenance["url"]
+
+    def write_build_receipt(self, destination: Path):
+        """Only for the verified VCS build environment, not runtime/user input."""
+        receipt = {"version": CORE_VERSION, "commit": CORE_COMMIT, "url": self.source_url,
+                   "source_files": core_source_inventory(self.package_root / "openrgd")}
+        destination.write_text(json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n",
+                               encoding="utf-8")
 
     def _run(self, *args, cwd=None, expect_json=True):
         # The executable and invocation are fixed. The document is data, never code.
@@ -37,7 +104,10 @@ class CoreAdapter:
                    "NO_COLOR": "1", "TERM": "dumb"}
             try:
                 result = subprocess.run(
-                    [sys.executable, "-I", "-m", "openrgd.main", "--quiet", *map(str, args)],
+                    [sys.executable, "-I", "-c",
+                     "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); "
+                     "runpy.run_module('openrgd.main',run_name='__main__',alter_sys=True)",
+                     str(self.package_root), "--quiet", *map(str, args)],
                     cwd=cwd or private, env=env, stdin=subprocess.DEVNULL,
                     capture_output=True, timeout=30, check=False,
                 )

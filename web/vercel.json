@@ -1,0 +1,15 @@
+{
+  "framework": "flask",
+  "buildCommand": "python stage.py",
+  "functions": {
+    "app.py": {
+      "maxDuration": 120,
+      "includeFiles": "_generated/**"
+    }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  }
+}

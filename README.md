@@ -35,3 +35,53 @@ No network service is required after installation. Stop with Ctrl+C. Session dra
     python -m unittest discover -s tests -v
 
 Tests use the actual pinned Core seed and CLI, compare changed bytes, reimport the exported document independently, refuse a changed source root and invalid archive paths, and exercise the real local HTTP flow. The Python 3.12 CI additionally uses the installed entry point in Chromium and sends its exact downloaded RGD archive to the existing pinned Console import test, without changing Console or its importer. CI evidence is required before accepting PROFILE-01A. Semantic Cognition consumption and distribution admission remain separate.
+
+
+## PROFILE-01A.1 — protected hosted Preview
+
+The same workspace, UI assets and pinned Core CLI are used in both modes. The
+Vercel app in web/ is a thin Flask transport; its deployment-only pyproject
+is separate from the local module packaging. Vercel Root Directory is web/,
+with sources outside the root enabled. The build stages the exact shared
+src/rgd_profile package into web/_generated/; that directory is generated and
+never committed. No maintained copy of the workspace or UI. It refuses non-preview environments and unknown
+hosts. Vercel Authentication must protect generated preview URLs. Do not
+attach a custom public domain or use real/private robot documents in this
+candidate. Same-origin JSON requests only.
+
+The browser retains original and exported archives in tab memory; each
+request builds a new private workspace and re-verifies the original through
+Core. A preview commitment binds the original archive bytes, exact changes,
+diff and Core pin. It is not a canonical source root, signature or permission.
+No shared session, persistent file store, database, hosted activation or
+Cognition dependency. Reload clears drafts. Hosted limits are 3 MB archive,
+4.2 MB request, 4.4 MB response; local limits are unchanged.
+
+CI reuses the same Chromium acceptance for local and stateless WSGI modes,
+then sends the actual hosted-mode download to the pinned Console importer.
+Separate checks cover request isolation, changed proposals and production
+refusal. Actual Vercel build and protected remote smoke remain distinct.
+
+The Vercel build records the verified VCS Core installation's commit, version and source file digests before packaging. The runtime compares the actual installed Core source with that build receipt; missing or changed bytes refuse operation. This is build-local provenance, not Registry attestation. A protected reference-only GET /api/health exercises the real Core-backed authoring roundtrip without accepting user input or keeping files.
+
+
+## PROFILE-01A.1B — draft continuity and cockpit shell
+
+The shared local/hosted UI now distinguishes verified source, tab-memory draft,
+exact reviewed proposal and verified export. A review does not reload the
+original field values. Failed requests retain the draft; an edit invalidates
+the reviewed proposal, so an outdated confirmation cannot be submitted.
+Successful explicit import, creation or discard restores the appropriate base.
+A confirmed export remains a separate candidate, not an activated or
+automatically promoted base. Reopen it to continue from that revision.
+
+The shared dark cockpit shell has functional Overview, Identity, Orchestra and
+Source files views, source integrity and revision status, declared-persona
+glyph, field inspector and ownership legend. Only the existing three allowed
+fields are editable. The glyph is illustrative, not physical morphology;
+calibration and protected declarations are read-only. No AI, additional
+profile fields, browser persistence or new runtime capability in this step.
+Both existing Chromium paths now test rejected review/confirmation, preservation
+on successful review, stale review invalidation, section navigation, export
+roundtrip and mobile overflow. Closing/reloading a hosted tab still loses
+the draft by design.

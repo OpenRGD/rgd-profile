@@ -9,7 +9,10 @@ const {chromium} = createRequire(import.meta.url)(process.env.PROFILE_PLAYWRIGHT
 const destination = process.env.PROFILE_EXPORTED_RGD;
 assert(destination && path.isAbsolute(destination), "Explicit export destination required");
 
-const server = spawn("rgd-profile", ["--no-browser"], {stdio:["ignore","pipe","pipe"]});
+const previewMode = process.env.PROFILE_BROWSER_MODE === "preview";
+const server = previewMode
+  ? spawn("python", ["tests/serve_preview.py"], {stdio:["ignore","pipe","pipe"]})
+  : spawn("rgd-profile", ["--no-browser"], {stdio:["ignore","pipe","pipe"]});
 let browser;
 let stderr = "";
 server.stderr.on("data", chunk => {stderr += chunk.toString();});
@@ -21,7 +24,7 @@ try {
     server.once("exit", code => {clearTimeout(timer);reject(new Error("Profile exited: "+code+" "+stderr.slice(-1000)));});
     server.stdout.on("data", chunk => {
       output += chunk.toString();
-      const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);
+      const match = output.match(previewMode ? /http:\/\/127\.0\.0\.1:\d+\// : /http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);
       if (match) {clearTimeout(timer);resolve(match[0]);}
     });
   });
@@ -45,15 +48,66 @@ try {
   await page.locator("#review").waitFor({state:"hidden"});
   assert.equal(await page.locator("#public_name").inputValue(), original);
 
+  // Reproduce the reported UI reset: failed review, successful review, edit
+  // after review, failed confirmation, retry. The same test exercises both modes.
+  const endpoint = previewMode ? "**/api/preview" : "**/api/propose";
+  const confirmationEndpoint = previewMode ? "**/api/preview" : "**/api/confirm";
+  async function failOnce(pattern, op, status) {
+    let count=0;
+    const handler=async route=>{
+      const isOperation=!previewMode||route.request().postDataJSON().op===op;
+      if(isOperation&&count===0){
+        count++;
+        await route.fulfill({status,contentType:"application/json",body:JSON.stringify({error:"Injected "+op+" failure"})});
+      }else await route.fallback();
+    };
+    await page.route(pattern,handler);
+    return async()=>{await page.unroute(pattern,handler);assert.equal(count,1);};
+  }
   await page.locator("#public_name").fill("Profile Browser Research");
   await page.locator("#divergent_thinking_weight_float").fill("0.65");
+  let removeFailure=await failOnce(endpoint,"propose",400);
+  await page.locator("#propose").click();
+  await page.locator("#message.error").waitFor({state:"visible"});
+  assert.match(await page.locator("#message").innerText(),/Draft kept/);
+  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+  assert.equal(await page.locator("#review").isHidden(),true);
+  await removeFailure();
   await page.locator("#propose").click();
   await page.locator("#review").waitFor({state:"visible"});
-  const diff = await page.locator("#diff").innerText();
+  let diff=await page.locator("#diff").innerText();
   assert.match(diff,/Profile Browser Research/);
   assert.match(diff,/0\.65/);
+  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+
+  // Switching sections must not reset or stale the reviewed values.
+  await page.getByRole("button",{name:"Orchestra",exact:false}).first().click();
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+  await page.getByRole("button",{name:"Identity",exact:false}).first().click();
+  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  await page.locator("#public_name").fill("Stale proposal guard");
+  await page.locator("#review").waitFor({state:"hidden"});
+  assert.equal(await page.locator("#confirm").isDisabled(),true);
+  await page.locator("#public_name").fill("Profile Browser Research");
+  await page.getByRole("button",{name:"Overview",exact:false}).first().click();
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+  await page.locator("#propose").click();
+  await page.locator("#review").waitFor({state:"visible"});
+
+  removeFailure=await failOnce(confirmationEndpoint,"confirm",503);
+  await page.locator("#confirm").click();
+  await page.locator("#message.error").waitFor({state:"visible"});
+  assert.match(await page.locator("#message").innerText(),/Draft kept/);
+  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+  assert.equal(await page.locator("#saved").isHidden(),true);
+  await removeFailure();
   await page.locator("#confirm").click();
   await page.locator("#saved").waitFor({state:"visible"});
+  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
   const revision = await page.locator("#root").innerText();
   assert.match(revision,/^sha256:[a-f0-9]{64}$/);
   assert(!originalRoot.includes(revision), "New source root must differ");
@@ -74,8 +128,25 @@ try {
   assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
   await page.getByRole("button",{name:"02_operation/social_identity.jsonc",exact:true}).click();
   await page.waitForFunction(() => document.querySelector("#source")?.textContent.includes("Profile Browser Research"));
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+1),"Mobile shell overflows");
+  await page.getByRole("button",{name:"Overview",exact:false}).first().click();
+  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  await page.setViewportSize({width:1280,height:800});
+  if (previewMode) {
+    // A separate browser context starts empty; reloading loses tab-only state.
+    const other = await browser.newPage();
+    await other.goto(localUrl);
+    await other.locator("#empty").waitFor({state:"visible"});
+    assert.equal(await other.locator("#workspace").isHidden(), true);
+    await other.close();
+    await page.reload();
+    await page.locator("#empty").waitFor({state:"visible"});
+    assert.equal(await page.locator("#workspace").isHidden(), true);
+  }
   assert.deepEqual(errors,[]);
   console.log("PASS installed Profile + real Core + Chromium: create, discard, edit, verify, export, reimport");
+  console.log("PASS draft preservation on review/confirm failure and success; stale review refused by UI; section continuity and mobile shell");
   console.log("Source root:",revision);
 } finally {
   if (browser) await browser.close();
