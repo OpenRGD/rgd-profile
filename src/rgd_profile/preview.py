@@ -90,7 +90,7 @@ def projected_state(workspace, base, proposal=None):
     return state
 
 
-def operate(data):
+def operate(data, *, build_receipt=None):
     """No global document state: every operation uses a new private Workspace."""
     if not isinstance(data, dict):
         raise ValueError("Expected a request object.")
@@ -104,7 +104,7 @@ def operate(data):
     }
     if not isinstance(op, str) or op not in shapes or set(data) != shapes[op]:
         raise ValueError("Unknown or malformed preview operation.")
-    workspace = Workspace(CoreAdapter())
+    workspace = Workspace(CoreAdapter(build_receipt=build_receipt))
     if op == "new":
         workspace.create(data["name"])
         if not workspace.diagnostic["verified"]:
@@ -141,7 +141,7 @@ def operate(data):
     return {"state": projected_state(workspace, base), "archive": encode_archive(archive)}
 
 
-def make_app(*, test_origin=None):
+def make_app(*, test_origin=None, build_receipt=None):
     """test_origin is exclusively for the loopback WSGI acceptance harness."""
     if test_origin is not None:
         parsed = urlsplit(test_origin)
@@ -212,17 +212,37 @@ def make_app(*, test_origin=None):
     @app.get("/api/state")
     def state():
         try:
-            workspace = Workspace(CoreAdapter())
+            workspace = Workspace(CoreAdapter(build_receipt=build_receipt))
             return reply(workspace.state())
-        except CoreError:
-            return reply({"error": "Pinned Core is unavailable in this deployment."}, 503)
+        except CoreError as exc:
+            return reply({"error": str(exc)}, 503)
+
+    @app.get("/api/health")
+    def health():
+        # Fixed reference-only remote smoke; no supplied data, no persisted
+        # files, no activation. It exercises the same authoring functions.
+        try:
+            workspace = Workspace(CoreAdapter(build_receipt=build_receipt))
+            initial = workspace.create("profile-preview-health")
+            base = initial["base"]
+            if not initial["diagnostic"]["verified"]:
+                raise CoreError("Reference verification failed.")
+            draft = workspace.propose(base, {"public_name": "Preview Health Reference"})
+            saved = workspace.confirm(base, draft["proposal"])
+            reopened = Workspace(workspace.core).open(read_archive(workspace.export(base)))
+            if not saved["saved"]["verified"] or not reopened["diagnostic"]["verified"]:
+                raise CoreError("Reference roundtrip failed.")
+            return reply({"status":"PASS","core_commit":CORE_COMMIT,
+                          "reference_roundtrip":"VERIFIED","physical_readiness":"NOT_ASSESSED"})
+        except (CoreError, ValueError, OSError) as exc:
+            return reply({"error":"Pinned Core reference roundtrip failed."}, 503)
 
     @app.post("/api/preview")
     def preview():
         try:
             data = json.loads(request.get_data(cache=False), object_pairs_hook=unique_pairs,
                               parse_constant=nonfinite)
-            return reply(operate(data))
+            return reply(operate(data, build_receipt=build_receipt))
         except CoreError:
             return reply({"error": "Core operation failed; source document was not modified."}, 422)
         except (ValueError, KeyError, TypeError, RecursionError, OverflowError, UnicodeError):

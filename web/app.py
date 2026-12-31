@@ -10,4 +10,4 @@ source = staged if (staged / "rgd_profile").is_dir() else here.parent / "src"
 sys.path.insert(0, str(source))
 from rgd_profile.preview import make_app
 
-app = make_app()
+app = make_app(build_receipt=staged / "core-build.json")

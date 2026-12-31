@@ -61,3 +61,5 @@ CI reuses the same Chromium acceptance for local and stateless WSGI modes,
 then sends the actual hosted-mode download to the pinned Console importer.
 Separate checks cover request isolation, changed proposals and production
 refusal. Actual Vercel build and protected remote smoke remain distinct.
+
+The Vercel build records the verified VCS Core installation's commit, version and source file digests before packaging. The runtime compares the actual installed Core source with that build receipt; missing or changed bytes refuse operation. This is build-local provenance, not Registry attestation. A protected reference-only GET /api/health exercises the real Core-backed authoring roundtrip without accepting user input or keeping files.

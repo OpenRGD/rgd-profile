@@ -41,6 +41,8 @@ jobs:
           response = app.test_client().get("/api/state", base_url="https://rgd-profile-test.vercel.app")
           assert response.status_code == 200, response.get_data(as_text=True)
           assert response.json["base"] is None
+          health = app.test_client().get("/api/health", base_url="https://rgd-profile-test.vercel.app")
+          assert health.status_code == 200 and health.json["reference_roundtrip"] == "VERIFIED", health.get_data(as_text=True)
           PY
       - name: Install browser used by Console acceptance
         if: matrix.python == '3.12'

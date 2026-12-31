@@ -4,7 +4,7 @@
   "functions": {
     "app.py": {
       "maxDuration": 120,
-      "includeFiles": "_generated/rgd_profile/**"
+      "includeFiles": "_generated/**"
     }
   },
   "git": {
