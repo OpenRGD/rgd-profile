@@ -1,9 +1,10 @@
 {
   "framework": "flask",
+  "buildCommand": "python stage.py",
   "functions": {
     "app.py": {
       "maxDuration": 120,
-      "includeFiles": "src/rgd_profile/static/**"
+      "includeFiles": "_generated/rgd_profile/**"
     }
   },
   "git": {

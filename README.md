@@ -40,8 +40,11 @@ Tests use the actual pinned Core seed and CLI, compare changed bytes, reimport t
 ## PROFILE-01A.1 — protected hosted Preview
 
 The same workspace, UI assets and pinned Core CLI are used in both modes. The
-root Vercel app is a thin Flask transport; its requirements are separate from
-the local module packaging. It refuses non-preview environments and unknown
+Vercel app in web/ is a thin Flask transport; its deployment-only pyproject
+is separate from the local module packaging. Vercel Root Directory is web/,
+with sources outside the root enabled. The build stages the exact shared
+src/rgd_profile package into web/_generated/; that directory is generated and
+never committed. No maintained copy of the workspace or UI. It refuses non-preview environments and unknown
 hosts. Vercel Authentication must protect generated preview URLs. Do not
 attach a custom public domain or use real/private robot documents in this
 candidate. Same-origin JSON requests only.

@@ -1,0 +1,11 @@
+[project]
+name = "rgd-profile-preview"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "Flask==3.1.3",
+  "rgd @ git+https://github.com/OpenRGD/openrgd.git@2647c38320b3085a932a0c1eab3d9b1b3aa46e24",
+]
+
+[tool.uv]
+package = false
