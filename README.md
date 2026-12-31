@@ -63,3 +63,25 @@ Separate checks cover request isolation, changed proposals and production
 refusal. Actual Vercel build and protected remote smoke remain distinct.
 
 The Vercel build records the verified VCS Core installation's commit, version and source file digests before packaging. The runtime compares the actual installed Core source with that build receipt; missing or changed bytes refuse operation. This is build-local provenance, not Registry attestation. A protected reference-only GET /api/health exercises the real Core-backed authoring roundtrip without accepting user input or keeping files.
+
+
+## PROFILE-01A.1B — draft continuity and cockpit shell
+
+The shared local/hosted UI now distinguishes verified source, tab-memory draft,
+exact reviewed proposal and verified export. A review does not reload the
+original field values. Failed requests retain the draft; an edit invalidates
+the reviewed proposal, so an outdated confirmation cannot be submitted.
+Successful explicit import, creation or discard restores the appropriate base.
+A confirmed export remains a separate candidate, not an activated or
+automatically promoted base. Reopen it to continue from that revision.
+
+The shared dark cockpit shell has functional Overview, Identity, Orchestra and
+Source files views, source integrity and revision status, declared-persona
+glyph, field inspector and ownership legend. Only the existing three allowed
+fields are editable. The glyph is illustrative, not physical morphology;
+calibration and protected declarations are read-only. No AI, additional
+profile fields, browser persistence or new runtime capability in this step.
+Both existing Chromium paths now test rejected review/confirmation, preservation
+on successful review, stale review invalidation, section navigation, export
+roundtrip and mobile overflow. Closing/reloading a hosted tab still loses
+the draft by design.

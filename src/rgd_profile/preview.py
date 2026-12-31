@@ -245,8 +245,27 @@ def make_app(*, test_origin=None, build_receipt=None):
             return reply(operate(data, build_receipt=build_receipt))
         except CoreError:
             return reply({"error": "Core operation failed; source document was not modified."}, 422)
-        except (ValueError, KeyError, TypeError, RecursionError, OverflowError, UnicodeError):
-            return reply({"error": "Preview request or document refused. Check the source, limits and reviewed changes."}, 400)
+        except ValueError as exc:
+            # Expose only fixed, reviewed authoring messages; never raw parser,
+            # archive paths or subprocess output.
+            allowed = {
+                "No changes to review.",
+                "The source document changed. Reopen and review.",
+                "The reviewed proposal changed. Review it again.",
+                "Public name must contain 1–80 printable characters.",
+                "Preference must be between 0 and 1.",
+                "Only the displayed editable fields may be changed.",
+                "Core has not verified the base; inspection only.",
+                "Choose a regular RGD project directory.",
+                "Use a new simple project name.",
+                "Preview archive exceeds 3 MB; use the local editor.",
+                "Preview archive exceeds 3 MB.",
+            }
+            message = str(exc)
+            return reply({"error": message if message in allowed else
+                          "Preview request or document refused. Check the source, limits and reviewed changes."}, 400)
+        except (KeyError, TypeError, RecursionError, OverflowError):
+            return reply({"error": "Malformed preview request."}, 400)
         except OSError:
             return reply({"error": "Temporary workspace unavailable."}, 503)
 
