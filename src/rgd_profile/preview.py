@@ -20,6 +20,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .core_adapter import CORE_COMMIT, CoreAdapter, CoreError
 from .workspace import Workspace, archive_project, read_archive
+from .assistant import AssistantError, ai_available, interview
 
 MAX_ZIP = 3_000_000
 MAX_REQUEST = 4_200_000
@@ -80,6 +81,7 @@ def projected_state(workspace, base, proposal=None):
     state = workspace.state()
     state["base"] = base
     state["proposal"] = proposal
+    state["assistant_ai_available"] = ai_available()
     # Do not expose subprocess diagnostics containing ephemeral server paths.
     for diagnostic in (state["diagnostic"], state["saved"]):
         if diagnostic:
@@ -101,6 +103,7 @@ def operate(data, *, build_receipt=None):
         "propose": {"op", "archive", "base", "changes"},
         "discard": {"op", "archive", "base"},
         "confirm": {"op", "archive", "base", "changes", "proposal"},
+        "assist": {"op", "archive", "base", "interview"},
     }
     if not isinstance(op, str) or op not in shapes or set(data) != shapes[op]:
         raise ValueError("Unknown or malformed preview operation.")
@@ -124,6 +127,8 @@ def operate(data, *, build_receipt=None):
         if not isinstance(data["name"], str):
             raise ValueError("Invalid document name.")
         return {"text": workspace.document(workspace.token, data["name"])}
+    if op == "assist":
+        return {"assistant": interview(workspace, data["interview"])}
     changes = data["changes"]
     if not isinstance(changes, dict):
         raise ValueError("Invalid changes.")
@@ -213,7 +218,9 @@ def make_app(*, test_origin=None, build_receipt=None):
     def state():
         try:
             workspace = Workspace(CoreAdapter(build_receipt=build_receipt))
-            return reply(workspace.state())
+            state = workspace.state()
+            state["assistant_ai_available"] = ai_available()
+            return reply(state)
         except CoreError as exc:
             return reply({"error": str(exc)}, 503)
 
@@ -243,6 +250,8 @@ def make_app(*, test_origin=None, build_receipt=None):
             data = json.loads(request.get_data(cache=False), object_pairs_hook=unique_pairs,
                               parse_constant=nonfinite)
             return reply(operate(data, build_receipt=build_receipt))
+        except AssistantError as exc:
+            return reply({"error": str(exc)}, 400)
         except CoreError:
             return reply({"error": "Core operation failed; source document was not modified."}, 422)
         except ValueError as exc:

@@ -87,6 +87,10 @@ async function previewRequest(path, data) {
     body:JSON.stringify(input)
   });
   const result = await responseJson(r);
+  if (op === "assist") {
+    if (!result.assistant || typeof result.assistant.complete !== "boolean") throw new Error("Invalid assistant response.");
+    return result;
+  }
   if (op === "document") {
     if (typeof result.text !== "string") throw new Error("Invalid document response.");
     return {text:result.text};
@@ -178,7 +182,8 @@ const QUICK = new Set(["public_name","task_success_weight_float","divergent_thin
 function applyView() {
   for (const b of document.querySelectorAll("#navigation [data-view]")) b.setAttribute("aria-pressed",String(b.dataset.view===view));
   $("editor-title").textContent=view==="overview"?"Quick configuration":DOMAINS[view]||"Source";
-  $("personalize").hidden=view==="source";
+  $("personalize").hidden=view==="source"||view==="assistant";
+  $("assistant-panel").hidden=view!=="assistant";
   $("domain-summary").hidden=view!=="overview";
   let visible=0;
   for (const item of $("fields").querySelectorAll(".field")) {
@@ -232,13 +237,14 @@ function updateControls() {
   badge.textContent=saved?"VERIFIED CANDIDATE":review?"REVIEW READY":changed?"UNSAVED DRAFT":"BASE";
   badge.className="draft-badge"+(saved?" verified":review?" reviewed":changed?" dirty":"");
   updateHero();
+  assistantControls();
 }
 function render(next, transition="preserve") {
   const replacement=transition==="replace"||next.base!==state?.base;
   state=checkedState(next);
   if(replacement || transition==="discard") {
     resetDraft();
-    if(replacement) {view="overview";selectedField=null;resetSource();}
+    if(replacement) {view="overview";selectedField=null;resetSource();resetAssistant();}
   }
   $("workspace").hidden=!state.base; $("empty").hidden=!!state.base;
   if(!state.base){updateControls();return;}
@@ -372,4 +378,99 @@ $("export").addEventListener("click",()=>perform(async()=>{
   const blob=await request("/api/export",{base:state.base}),url=URL.createObjectURL(blob),a=el("a");
   a.href=url;a.download="profile-revision.rgd";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 },"Verified revision downloaded."));
+// Interview memory belongs only to the current document and draft.
+let interviewState=null, assistantResult=null, assistantSnapshot=null;
+function resetAssistant(){
+  interviewState=null;assistantResult=null;assistantSnapshot=null;
+  $("assistant-story").value="";$("assistant-consent").checked=false;
+  $("assistant-start").hidden=false;$("assistant-question").hidden=true;
+  $("assistant-result").hidden=true;$("assistant-reset").hidden=true;
+  $("assistant-cautions").replaceChildren();$("assistant-suggestions").replaceChildren();
+}
+function assistantControls(){
+  const available=state?.assistant_ai_available===true;
+  $("assistant-provider").textContent=available?"Configured AI Gateway · explicit opt-in.":"AI provider not configured. Guided mode works without external inference.";
+  $("assistant-consent-row").hidden=!available;
+  $("assistant-ai").disabled=busy||!state?.fields?.length||!available||!$("assistant-consent").checked||!$("assistant-story").value.trim();
+  $("assistant-guide").disabled=busy||!state?.fields?.length;
+  for(const id of ["assistant-next","assistant-skip","assistant-reset"])$(id).disabled=busy;
+  $("assistant-apply").disabled=busy||!assistantResult?.complete||assistantSnapshot!==snapshot()||
+    !$("assistant-suggestions").querySelector("input:checked");
+  for(const input of $("assistant-panel").querySelectorAll("input,textarea,select")) input.disabled=busy;
+}
+function showAssistant(result){
+  assistantResult=result;
+  $("assistant-start").hidden=true;$("assistant-reset").hidden=false;
+  $("assistant-question").hidden=result.complete;$("assistant-result").hidden=!result.complete;
+  $("assistant-cautions").replaceChildren();
+  if(result.cautions?.length){
+    $("assistant-cautions").append(el("h3","Coherence notes"));
+    for(const note of result.cautions)$("assistant-cautions").append(el("p",note));
+  }
+  if(!result.complete){
+    const q=result.question;
+    $("assistant-step").textContent="QUESTION "+(interviewState.answers.length+1)+" · "+q.topic.toUpperCase();
+    $("assistant-prompt").textContent=q.prompt;$("assistant-context").textContent=q.context||"";
+    const control=$("assistant-answer-control");control.replaceChildren();
+    const input=el(q.kind==="choice"?"select":"textarea");input.id="assistant-answer";
+    if(q.kind==="choice"){
+      const blank=el("option","Choose a preference");blank.value="";input.append(blank);
+      for(const choice of q.choices){const opt=el("option",choice.label);opt.value=choice.value;input.append(opt);}
+    }else{
+      input.rows=3;input.maxLength=1200;
+      input.placeholder=q.current===undefined?"Your answer":String(q.current);
+    }
+    input.setAttribute("aria-label","Interview answer");control.append(input);
+  }else{
+    $("assistant-suggestions").replaceChildren();
+    for(const [i,s] of (result.suggestions||[]).entries()){
+      const row=el("label",undefined,"assistant-suggestion"),check=el("input");
+      check.type="checkbox";check.dataset.index=String(i);check.checked=false;
+      check.addEventListener("change",assistantControls);
+      const content=el("div");content.append(el("strong",s.label),el("p",JSON.stringify(s.before)+" → "+JSON.stringify(s.value)),el("small",s.reason));
+      row.append(check,content);$("assistant-suggestions").append(row);
+    }
+    if(!result.suggestions?.length)$("assistant-suggestions").append(el("p","No changes suggested. You can continue editing manually."));
+  }
+  assistantControls();
+}
+async function turnAssistant(next){
+  const res=await request("/api/assist",{base:state.base,interview:next});
+  if(!res?.assistant||typeof res.assistant.complete!=="boolean")throw new Error("Invalid assistant response.");
+  interviewState=next;showAssistant(res.assistant);
+}
+function startAssistant(mode){
+  perform(async()=>{
+    const draftValues=changesFromDraft();
+    const start={mode,story:mode==="ai"?$("assistant-story").value:"",answers:[],draft:draftValues,consent:mode==="ai"&&$("assistant-consent").checked};
+    assistantSnapshot=snapshot();
+    await turnAssistant(start);
+  },mode==="ai"?"AI interview ready.":"Guided interview ready.");
+}
+function answerAssistant(skip){
+  perform(async()=>{
+    if(!interviewState||!assistantResult?.question||assistantSnapshot!==snapshot())
+      throw new Error("The draft changed. Restart the interview.");
+    const answer=skip?"":$("assistant-answer").value;
+    if(!skip&&!answer.trim())throw new Error("Enter an answer or skip.");
+    await turnAssistant({...interviewState,answers:[...interviewState.answers,{topic:assistantResult.question.topic,answer}]});
+  },"Interview updated.");
+}
+$("assistant-story").addEventListener("input",assistantControls);
+$("assistant-consent").addEventListener("change",assistantControls);
+$("assistant-guide").addEventListener("click",()=>startAssistant("guided"));
+$("assistant-ai").addEventListener("click",()=>startAssistant("ai"));
+$("assistant-next").addEventListener("click",()=>answerAssistant(false));
+$("assistant-skip").addEventListener("click",()=>answerAssistant(true));
+$("assistant-reset").addEventListener("click",()=>{resetAssistant();assistantControls();});
+$("assistant-apply").addEventListener("click",()=>{
+  if(busy||!assistantResult?.complete||assistantSnapshot!==snapshot())return message("Draft changed. Restart the interview.",true);
+  const selected=[...$("assistant-suggestions").querySelectorAll("input:checked")];
+  const suggestions=selected.map(input=>assistantResult.suggestions[Number(input.dataset.index)]);
+  if(suggestions.some(s=>!state.fields.some(f=>f.key===s.key)))return message("Unsupported proposal.",true);
+  for(const s of suggestions)draft.set(s.key,String(s.value));
+  reviewedDraft=null;savedDraft=null;
+  resetAssistant();view="overview";render(state);
+  message("Selected suggestions added to your draft. Review changes before verification.");
+});
 perform(async()=>render(await request("/api/state"),"replace"),"Workspace ready.");

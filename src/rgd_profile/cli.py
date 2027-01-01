@@ -10,6 +10,7 @@ import webbrowser
 
 from .core_adapter import CoreAdapter, CoreError
 from .workspace import Workspace, MAX_ARCHIVE, read_archive, read_directory
+from .assistant import ai_available, interview
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -42,6 +43,8 @@ def create_server(workspace):
             self.wfile.write(raw)
 
         def reply(self, value, status=200):
+            if isinstance(value, dict) and "fields" in value and "base" in value:
+                value["assistant_ai_available"] = ai_available()
             self.send_bytes(status, json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8"))
 
         def authorize(self, mutation=False):
@@ -74,7 +77,7 @@ def create_server(workspace):
                 if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
                     raise ValueError("Invalid request framing.")
                 size = int(self.headers.get("Content-Length", "-1"))
-                limit = MAX_ARCHIVE if self.path == "/api/import" else 16384
+                limit = MAX_ARCHIVE if self.path == "/api/import" else (131072 if self.path == "/api/assist" else 65536)
                 if not 0 <= size <= limit:
                     raise ValueError("Request exceeds limit.")
                 body = self.rfile.read(size)
@@ -102,6 +105,9 @@ def create_server(workspace):
                     self.reply(workspace.discard(base))
                 elif self.path == "/api/confirm":
                     self.reply(workspace.confirm(base, data.get("proposal")))
+                elif self.path == "/api/assist":
+                    workspace.require_base(base)
+                    self.reply({"assistant": interview(workspace, data.get("interview"))})
                 elif self.path == "/api/document":
                     self.reply({"text": workspace.document(base, data.get("name"))})
                 elif self.path == "/api/export":

@@ -37,6 +37,25 @@ try {
   await page.locator("#name").fill("profile-browser-reference");
   await page.getByRole("button", {name:"Create from Core"}).click();
   await page.locator("#public_name").waitFor({state:"visible"});
+  // The actual guided interview is available without a provider.
+  await page.locator('#navigation [data-view="assistant"]').click();
+  await page.locator("#assistant-guide").click();
+  await page.locator("#assistant-question").waitFor({state:"visible"});
+  await page.locator("#assistant-answer").fill("Guided Research");
+  await page.locator("#assistant-next").click();
+  await page.waitForFunction(()=>document.querySelector("#assistant-step")?.textContent.includes("MISSION"));
+  await page.locator("#assistant-skip").click();
+  await page.waitForFunction(()=>document.querySelector("#assistant-step")?.textContent.includes("COMMUNICATION"));
+  await page.locator("#assistant-skip").click();
+  await page.waitForFunction(()=>document.querySelector("#assistant-step")?.textContent.includes("ORCHESTRA"));
+  await page.locator("#assistant-skip").click();
+  await page.locator("#assistant-result").waitFor({state:"visible"});
+  await page.locator("#assistant-suggestions input").first().check();
+  await page.locator("#assistant-apply").click();
+  assert.equal(await page.locator("#public_name").inputValue(),"Guided Research");
+  assert.equal(await page.locator("#review").isHidden(),true);
+  await page.locator("#discard").click();
+  await page.waitForFunction(()=>document.querySelector("#public_name")?.value!=="Guided Research");
   const original = await page.locator("#public_name").inputValue();
   const originalRoot = await page.locator("#status").innerText();
   assert.match(originalRoot,/Verified/);

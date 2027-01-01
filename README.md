@@ -110,3 +110,28 @@ Existing limits (text length, 40–300 WPM, language tag syntax, 0–1 weights)
 are authoring guardrails, not new normative OpenRGD schema. Kernel selection
 is shown separately; social_identity and aspirations in the pinned reference
 are not selected by its kernel. No change to Core, Cognition or robot runtime.
+
+
+## PROFILE-01C — advisory authoring interview
+
+Profile Assistant uses the current verified source and existing draft to
+select up to four deterministic guided questions. Guided mode is not AI and
+requires no inference provider. Optional model mode accepts a user story,
+asks up to three relevant follow-ups, and returns bounded structured
+suggestions. User selects each proposal before it enters the existing draft;
+normal review, explicit confirmation and Core reseal are still required.
+
+Provider admission: set server-side PROFILE_AI_MODEL and a budget-limited
+AI_GATEWAY_API_KEY only after approving provider cost and data handling.
+Model is off by default. Per-interview explicit consent is required.
+The fixed HTTPS Vercel AI Gateway Responses endpoint receives only bounded
+allowlisted editable field projections, source-declared capability flags,
+the story and answers. It receives no raw archives, credential/identity
+fields, arbitrary document contents, private resources or measured progress.
+The model is instructed to treat all source/user text as untrusted data,
+has no tools, and cannot edit files or invoke Core. Output is strictly
+checked against the current editor allowlist and data types. The assistant
+does not certify full semantic coherence. No provider calls in CI; tests
+use injected model responses solely to check refusal/contract behavior.
+No photo/manual ingestion in this milestone; future evidence attachments
+require explicit selection, provenance and owner-qualified interpretation.
