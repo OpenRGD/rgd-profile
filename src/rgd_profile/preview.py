@@ -262,7 +262,9 @@ def make_app(*, test_origin=None, build_receipt=None):
                 "Preview archive exceeds 3 MB.",
             }
             message = str(exc)
-            return reply({"error": message if message in allowed else
+            # Field validation messages originate only from this bounded editor policy.
+            safe_field_error = re.fullmatch(r"(?:Public name|Declared role|Preferred pronoun|Language|Speech pace \(WPM\)|Aspiration [0-9]+): enter (?:1–[0-9]+ printable characters|a whole number between [0-9]+ and [0-9]+)\.", message)
+            return reply({"error": message if message in allowed or safe_field_error or message == "Language: enter a language tag such as EN_US or it-IT." else
                           "Preview request or document refused. Check the source, limits and reviewed changes."}, 400)
         except (KeyError, TypeError, RecursionError, OverflowError):
             return reply({"error": "Malformed preview request."}, 400)

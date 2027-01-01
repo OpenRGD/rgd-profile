@@ -24,12 +24,14 @@ class PreviewTests(TestCase):
         self.assertEqual(original.status_code, 200, original.get_data(as_text=True)[:300])
         source = original.json["archive"]
         base = original.json["state"]["base"]
-        changes = {"public_name":"Preview Research", "divergent_thinking_weight_float":0.65}
+        changes = {"public_name":"Preview Research", "divergent_thinking_weight_float":0.65,
+                   "primary_role":"RESEARCH_ASSISTANT","language_default":"IT_IT",
+                   "aspiration_description_0":"Support verified community research."}
         payload = {"archive":source,"base":base,"changes":changes}
         proposed = self.post({"op":"propose",**payload})
         self.assertEqual(proposed.status_code,200)
         proposal = proposed.json["state"]["proposal"]
-        self.assertEqual(len(proposed.json["state"]["pending"]),2)
+        self.assertEqual(len(proposed.json["state"]["pending"]),len(changes))
         self.assertEqual(self.post({"op":"confirm",**payload,"proposal":"sha256:"+"0"*64}).status_code,400)
         self.assertEqual(self.post({"op":"confirm",**payload,"changes":{"public_name":"Different"},"proposal":proposal}).status_code,400)
         self.assertEqual(self.post({"op":"propose",**payload,"base":"sha256:"+"0"*64}).status_code,400)
@@ -45,6 +47,7 @@ class PreviewTests(TestCase):
         reopened = self.post({"op":"import","archive":revised})
         self.assertTrue(reopened.json["state"]["diagnostic"]["verified"])
         self.assertNotEqual(base,reopened.json["state"]["base"])
+        self.assertEqual({f["key"]:f["value"] for f in reopened.json["state"]["fields"] if f["key"] in changes},changes)
         original_again = self.post({"op":"import","archive":source})
         self.assertEqual(base,original_again.json["state"]["base"])
         self.assertIsNone(self.client().get("/api/state",base_url=ORIGIN).json["base"])
