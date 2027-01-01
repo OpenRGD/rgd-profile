@@ -110,3 +110,61 @@ Existing limits (text length, 40–300 WPM, language tag syntax, 0–1 weights)
 are authoring guardrails, not new normative OpenRGD schema. Kernel selection
 is shown separately; social_identity and aspirations in the pinned reference
 are not selected by its kernel. No change to Core, Cognition or robot runtime.
+
+
+## PROFILE-01C — advisory authoring interview
+
+Profile Assistant uses the current verified source and existing draft to
+select up to four deterministic guided questions. Guided mode is not AI and
+requires no inference provider. Optional model mode accepts a user story,
+asks up to three relevant follow-ups, and returns bounded structured
+suggestions. User selects each proposal before it enters the existing draft;
+normal review, explicit confirmation and Core reseal are still required.
+
+Provider admission: set server-side PROFILE_AI_MODEL and a budget-limited
+AI_GATEWAY_API_KEY only after approving provider cost and data handling.
+Model is off by default. Per-interview explicit consent is required.
+The fixed HTTPS Vercel AI Gateway Responses endpoint receives only bounded
+allowlisted editable field projections, source-declared capability flags,
+the story and answers. It receives no raw archives, credential/identity
+fields, arbitrary document contents, private resources or measured progress.
+The model is instructed to treat all source/user text as untrusted data,
+has no tools, and cannot edit files or invoke Core. Output is strictly
+checked against the current editor allowlist and data types. The assistant
+does not certify full semantic coherence. No provider calls in CI; tests
+use injected model responses solely to check refusal/contract behavior.
+No photo/manual ingestion in this milestone; future evidence attachments
+require explicit selection, provenance and owner-qualified interpretation.
+
+
+## PROFILE-01C.1 — adaptive interview and live-model admission
+
+The pilot uses openai/gpt-5.4-mini via the existing Responses transport.
+Every follow-up carries the exact preceding question and answer; maximum
+three, with early completion permitted. The response schema narrows topics
+to unasked available domains and forces completion at the limit. Suggestions
+must reference the story or an actual non-skipped answer and still pass the
+existing field policy. References establish traceability, not semantic proof.
+The UI shows the transcript, progress and advisory reasons.
+
+Hosted inference uses the current platform-provided x-vercel-oidc-token in
+each request, only in protected Preview. No persistent hosted API key or
+build-time OIDC token is used. It remains disabled by default. Local opt-in
+can use an explicitly scoped AI_GATEWAY_API_KEY or locally pulled
+VERCEL_OIDC_TOKEN. Set PROFILE_AI_ENABLED=1 only after the project owner's
+budget and privacy admission; the pilot model is pinned, and unknown model
+overrides refuse admission. Set a project-scoped non-renewing AI Gateway
+budget (suggested USD 1 for the pilot), not a team-wide limit; OIDC requests
+are attributed to this project. A provider budget is a soft ceiling: the
+request crossing it can complete.
+
+Requests ask for zero data retention and no prompt training, store=false,
+no tools, bounded input/output and no automatic retry. Provider eligibility
+and actual compliance must be checked in live Gateway logs. Use synthetic
+profiles only during pilot; source values and user text are untrusted data,
+not instructions. CI exercises the real adapter's request/response contract
+using a synthetic transport response, not real inference. For explicitly
+authorized live acceptance use scripts/ai_smoke.py (max 4 requests) in the
+reviewed installed environment, with PROFILE_AI_SMOKE=1 and the admitted
+credential. A protected remote browser test remains necessary for the
+actual request-time OIDC path. Do not add a billable GET health endpoint.
