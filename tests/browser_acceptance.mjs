@@ -82,6 +82,18 @@ try {
   assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
   assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
 
+  // Expand across domains without losing the original draft.
+  await page.locator('#navigation [data-view="communication"]').click();
+  await page.locator("#language_default").fill("IT_IT");
+  await page.locator("#max_wpm_speed").fill("150");
+  assert.equal(await page.locator("#review").isHidden(),true);
+  await page.locator('#navigation [data-view="mission"]').click();
+  await page.locator("#aspiration_description_0").fill("Advance verified robotics research.");
+  await page.locator('#navigation [data-view="body"]').click();
+  assert.match(await page.locator("#protected-fields").innerText(),/Calibration profile/);
+  assert.equal(await page.locator("#fields input:visible").count(),0);
+  await page.locator('#navigation [data-view="constraints"]').click();
+  assert.match(await page.locator("#protected-fields").innerText(),/Hard invariant/);
   // Switching sections must not reset or stale the reviewed values.
   await page.getByRole("button",{name:"Orchestra",exact:false}).first().click();
   assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
@@ -95,6 +107,9 @@ try {
   assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
   await page.locator("#propose").click();
   await page.locator("#review").waitFor({state:"visible"});
+  diff=await page.locator("#diff").innerText();
+  assert.match(diff,/Advance verified robotics research/);
+  assert.match(diff,/IT_IT/);
 
   removeFailure=await failOnce(confirmationEndpoint,"confirm",503);
   await page.locator("#confirm").click();
@@ -126,6 +141,11 @@ try {
     document.querySelector("#status")?.textContent.includes(root) &&
     document.querySelector("#saved")?.hidden === true, revision);
   assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+  await page.locator('#navigation [data-view="communication"]').click();
+  assert.equal(await page.locator("#language_default").inputValue(),"IT_IT");
+  assert.equal(await page.locator("#max_wpm_speed").inputValue(),"150");
+  await page.locator('#navigation [data-view="mission"]').click();
+  assert.equal(await page.locator("#aspiration_description_0").inputValue(),"Advance verified robotics research.");
   await page.getByRole("button",{name:"02_operation/social_identity.jsonc",exact:true}).click();
   await page.waitForFunction(() => document.querySelector("#source")?.textContent.includes("Profile Browser Research"));
   await page.setViewportSize({width:390,height:844});

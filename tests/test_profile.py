@@ -59,6 +59,51 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(saved["saved"]["integrity"]["payload"]["computed"],
                          reopened["diagnostic"]["integrity"]["payload"]["computed"])
 
+    def test_domain_authoring_exact_source_and_protected_boundaries(self):
+        from rgd_profile.domain_fields import ASPIRATIONS, ALIGNMENT, CAL, BODY, editable_fields
+        w = Workspace(self.core)
+        initial = w.open(self.seed)
+        fields = {f["key"]: f for f in initial["fields"]}
+        changes = {"primary_role": "RESEARCH_ASSISTANT", "preferred_pronoun": "THEY",
+                   "language_default": "IT_IT", "max_wpm_speed": 150,
+                   "aspiration_description_0": "Contribute verified robotics research to the community.",
+                   "learning_target_0": 0.96, "aesthetic_fidelity_weight_float": 0.6}
+        self.assertTrue(set(changes) <= set(fields))
+        self.assertEqual(fields["aspiration_description_0"]["group"], "mission")
+        self.assertFalse(fields["primary_role"]["kernel_selected"])
+        self.assertFalse(fields["aspiration_description_0"]["kernel_selected"])
+        self.assertTrue(any(f["owner"] == "calibration" for f in initial["readonly"]))
+        self.assertTrue(any(f["group"] == "constraints" for f in initial["readonly"]))
+        base = initial["base"]
+        for key, value in (("did_public_id_str", "forged"), ("current_progress_pct_float", 0.99),
+                           ("risk_margin_weight_float", 0), ("reflex_layer_weight_float", 0),
+                           ("confirmation_frequency_pct_float", 0), ("vocal_tone_enum", "invented"),
+                           ("max_wpm_speed", True), ("max_wpm_speed", 301), ("language_default", "invalid value"),
+                           ("aspiration_description_0", "x"*601)):
+            with self.assertRaises(ValueError):
+                w.propose(base, {key:value})
+        proposal = w.propose(base, changes)
+        self.assertEqual(len(proposal["pending"]), len(changes))
+        saved = w.confirm(base, proposal["proposal"])
+        self.assertTrue(saved["saved"]["verified"])
+        revised = read_archive(w.export(base))
+        self.assertEqual(w.files, self.seed)
+        self.assertEqual({p for p in revised if revised[p] != self.seed[p]},
+                         {SOCIAL, ASPIRATIONS, ORCHESTRA, MANIFEST})
+        policy = editable_fields(self.seed)
+        for file in (SOCIAL, ASPIRATIONS, ORCHESTRA):
+            expected = replace_values(self.seed[file], {policy[k].path:v for k,v in changes.items() if policy[k].file==file})
+            self.assertEqual(revised[file], expected)
+        for file in (KERNEL, BODY, CAL, ALIGNMENT):
+            self.assertEqual(revised[file], self.seed[file])
+        reopened = Workspace(self.core).open(revised)
+        self.assertTrue(reopened["diagnostic"]["verified"])
+        self.assertEqual({f["key"]:f["value"] for f in reopened["fields"] if f["key"] in changes}, changes)
+        # Missing or ambiguous source records do not become new authoring fields.
+        ambiguous = dict(self.seed)
+        ambiguous[ASPIRATIONS] = b'{"core_aspirations_list":[{"aspiration_id_str":"same","aspiration_description_str":"a","satisfaction_metric_str":"m"},{"aspiration_id_str":"same","aspiration_description_str":"b","satisfaction_metric_str":"m"}]}'
+        self.assertFalse(any(k.startswith("aspiration_description_") for k in editable_fields(ambiguous)))
+
     def test_mismatch_and_archive_boundaries(self):
         w = Workspace(self.core)
         altered = dict(self.seed)

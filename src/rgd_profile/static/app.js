@@ -132,12 +132,15 @@ function changesFromDraft() {
     const raw = draft.get(f.key);
     if (typeof raw!=="string") throw new Error("A draft field is missing.");
     let value = raw;
-    if (f.kind==="weight") {
+    if (f.kind==="weight" || f.kind==="integer") {
       value = Number(raw);
-      if (!raw.trim() || !Number.isFinite(value) || value<0 || value>1)
-        throw new Error(f.label + ": enter a number between 0 and 1.");
-    } else if (!raw.trim() || raw.length>80) {
-      throw new Error(f.label + ": enter 1–80 characters.");
+      if (!raw.trim() || !Number.isFinite(value) || value<f.minimum || value>f.maximum ||
+          (f.kind==="integer"&&!Number.isInteger(value)))
+        throw new Error(f.label + ": enter " + (f.kind==="integer"?"a whole number":"a number") + " between " + f.minimum + " and " + f.maximum + ".");
+    } else if (!raw.trim() || Array.from(raw).length>f.max_length) {
+      throw new Error(f.label + ": enter 1–"+f.max_length+" characters.");
+    } else if (f.kind==="language" && !/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,3}$/.test(raw)) {
+      throw new Error("Language: enter a language tag such as EN_US or it-IT.");
     }
     if (value!==f.value) changes[f.key]=value;
   }
@@ -161,29 +164,61 @@ function updateInspector(f) {
     target.append(el("p","Focus an editable field to see its source and meaning."));
     return;
   }
-  target.append(el("p","Editable · declared value"),el("p",f.file+" · "+f.path.join("."),"inspector-path"),el("p",f.reason));
-  if (!f.kernel_selected) target.append(el("p","Not selected by this kernel. Runtime consumption is not established.","inspector-note"));
+  target.append(el("p",f.owner==="calibration"?"Calibration owner":f.owner==="read_only"?"Protected · read only":"Editable · declared value"),el("p",f.file+" · "+f.path.join("."),"inspector-path"),el("p",f.reason));
+  if (f.context) target.append(el("p",f.context,"inspector-path"));
+  if (f.kernel_selected===false) target.append(el("p","Not selected by this kernel. Runtime consumption is not established.","inspector-note"));
 }
 function updateHero() {
   const value = draft.get("public_name");
   $("hero-name").textContent = value?.trim() || "Unnamed profile";
   $("hero-context").textContent = (dirty()?"Candidate personalization":"Declared source persona")+" · not verified physical identity";
 }
+const DOMAINS = {identity:"Identity",communication:"Communication",mission:"Mission & aspirations",orchestra:"Orchestra",body:"Body & calibration",constraints:"Constraints"};
+const QUICK = new Set(["public_name","task_success_weight_float","divergent_thinking_weight_float"]);
 function applyView() {
-  for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed",String(b.dataset.view===view));
-  $("editor-title").textContent=({overview:"Personalize",identity:"Identity",orchestra:"Orchestra",source:"Personalize"})[view];
+  for (const b of document.querySelectorAll("#navigation [data-view]")) b.setAttribute("aria-pressed",String(b.dataset.view===view));
+  $("editor-title").textContent=view==="overview"?"Quick configuration":DOMAINS[view]||"Source";
   $("personalize").hidden=view==="source";
-  for (const item of $("fields").querySelectorAll(".field"))
-    item.hidden = view==="identity" ? item.dataset.group!=="identity" :
-                  view==="orchestra" ? item.dataset.group!=="orchestra" : false;
+  $("domain-summary").hidden=view!=="overview";
+  let visible=0;
+  for (const item of $("fields").querySelectorAll(".field")) {
+    item.hidden = view==="overview" ? !QUICK.has(item.dataset.key) : item.dataset.group!==view;
+    if(!item.hidden)visible++;
+  }
+  for(const item of $("protected-fields").querySelectorAll(".protected-row")){
+    item.hidden=item.dataset.group!==view;
+    if(!item.hidden)visible++;
+  }
+  $("protected-fields").hidden=view==="overview"||!$("protected-fields").querySelector(".protected-row:not([hidden])");
+  $("domain-empty").hidden=view==="source"||view==="overview"||visible>0;
   $("source-panel").hidden=view!=="source";
+}
+function renderDomains(){
+  const target=$("domain-summary");target.replaceChildren();
+  for(const [key,label] of Object.entries(DOMAINS)){
+    const editable=state.fields.filter(f=>f.group===key).length;
+    const locked=(state.readonly||[]).filter(f=>f.group===key).length;
+    const button=el("button",undefined,"domain-tile");button.type="button";
+    button.append(el("strong",label),el("small",editable+" editable · "+locked+" protected"));
+    button.addEventListener("click",()=>{view=key;applyView();});
+    target.append(button);
+  }
+  const protectedTarget=$("protected-fields");protectedTarget.replaceChildren();
+  for(const f of state.readonly||[]){
+    const item=el("div",undefined,"protected-row");item.dataset.group=f.group;
+    const label=el("button",f.label,"protected-label");label.type="button";
+    label.addEventListener("click",()=>updateInspector(f));
+    item.append(el("small",f.owner==="calibration"?"CALIBRATION OWNER":"READ ONLY","protected-tag"),
+      label,el("div",String(f.value),"protected-value"),el("small",f.reason));
+    protectedTarget.append(item);
+  }
 }
 function updateControls() {
   const changed=dirty(), review=currentReview(), saved=currentSaved();
   $("workspace").setAttribute("aria-busy",String(busy));
   for (const id of ["file","name"]) $(id).disabled=busy;
   $("new").querySelector("button").disabled=busy;
-  for (const input of $("fields").querySelectorAll("input")) input.disabled=busy;
+  for (const input of $("fields").querySelectorAll("input,textarea")) input.disabled=busy;
   for (const b of $("documents").querySelectorAll("button")) b.disabled=busy || b.dataset.readable!=="true";
   $("propose").disabled=busy||!state?.fields?.length||!changed||saved;
   $("discard").hidden=!changed&&!review;
@@ -231,14 +266,19 @@ function render(next, transition="preserve") {
   }
   $("fields").replaceChildren();
   for(const f of state.fields){
-    const group=f.file.includes("/02_operation/")?"identity":"orchestra";
-    const div=el("div",undefined,"field"+(f.kind==="text"?" text-field":""));div.dataset.group=group;
+    const group=f.group;
+    const div=el("div",undefined,"field"+(["text","language","longtext"].includes(f.kind)?" text-field":""));div.dataset.group=group;div.dataset.key=f.key;
     const caption=el("div",undefined,"field-caption"),label=el("label",f.label);
     label.htmlFor=f.key;
-    caption.append(el("div","EDITABLE · "+(group==="identity"?"PERSONA":"SOFT PREFERENCE"),"access-label"),label,el("small",f.reason+(f.kernel_selected?"":" · Not kernel-selected")));
-    const input=el("input");input.id=f.key;input.type=f.kind==="weight"?"number":"text";
+    caption.append(el("div","EDITABLE · "+DOMAINS[group].toUpperCase(),"access-label"),label,el("small",f.reason+(f.kernel_selected?"":" · Not kernel-selected")));
+    if(f.context)caption.append(el("small",f.context,"field-context"));
+    const input=el(f.kind==="longtext"?"textarea":"input");input.id=f.key;
+    if(f.kind==="longtext"){input.rows=4;input.maxLength=f.max_length;}
+    else {
+      input.type=["weight","integer"].includes(f.kind)?"number":"text";
+      if(["weight","integer"].includes(f.kind)){input.min=f.minimum;input.max=f.maximum;input.step=f.kind==="integer"?"1":"any";}else input.maxLength=f.max_length;
+    }
     input.value=draft.get(f.key)??String(f.value);input.required=true;
-    if(f.kind==="weight"){input.min=0;input.max=1;input.step="any";}else input.maxLength=80;
     const control=el("div",undefined,"field-control");control.append(input);
     let meter=null;
     if(f.kind==="weight"){
@@ -257,7 +297,8 @@ function render(next, transition="preserve") {
     });
     div.append(caption,control);$("fields").append(div);
   }
-  if(!state.fields.length)$("fields").append(el("p","No supported editable fields in this document."));
+  if(!state.fields.length && !(state.readonly||[]).length)$("fields").append(el("p","No supported editable fields in this document."));
+  renderDomains();
   $("diff").replaceChildren();
   for(const d of state.pending||[]){
     const item=el("div",undefined,"diff");item.append(el("strong",d.label),el("p",d.file+" · "+d.path.join(".")));

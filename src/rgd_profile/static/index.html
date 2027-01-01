@@ -25,7 +25,11 @@
       <nav id="navigation" aria-label="Profile sections">
         <button type="button" class="nav" data-view="overview" aria-pressed="true"><span>◈</span> Overview</button>
         <button type="button" class="nav" data-view="identity" aria-pressed="false"><span>◎</span> Identity</button>
+        <button type="button" class="nav" data-view="communication" aria-pressed="false"><span>◉</span> Communication</button>
+        <button type="button" class="nav" data-view="mission" aria-pressed="false"><span>◇</span> Mission &amp; aspirations</button>
         <button type="button" class="nav" data-view="orchestra" aria-pressed="false"><span>≋</span> Orchestra</button>
+        <button type="button" class="nav" data-view="body" aria-pressed="false"><span>⌘</span> Body &amp; calibration</button>
+        <button type="button" class="nav" data-view="constraints" aria-pressed="false"><span>⬡</span> Constraints</button>
         <button type="button" class="nav" data-view="source" aria-pressed="false"><span>▤</span> Source files</button>
       </nav>
       <div class="section-label source-label"><span>02</span> DOCUMENT LIBRARY</div>
@@ -52,7 +56,10 @@
         </div>
         <div class="editor-heading"><div><h2 id="editor-title">Personalize</h2><p>Only supported declarative fields can be changed.</p></div><span id="draft-badge" class="draft-badge">BASE</span></div>
         <form id="edit" novalidate>
+          <div id="domain-summary"></div>
           <div id="fields"></div>
+          <div id="protected-fields" aria-label="Read-only declarations"></div>
+          <p id="domain-empty" hidden>No supported declarations found in this domain. Inspect the original source files.</p>
           <div class="actions editor-actions"><button type="button" id="discard" class="secondary" hidden>Discard</button><button type="submit" id="propose">Review changes <span aria-hidden="true">→</span></button></div>
         </form>
       </section>
@@ -72,7 +79,7 @@
       <h2 id="inspector-title">Profile context</h2><div id="inspector-field"><p>Focus an editable field to see its source and meaning.</p></div>
       <div class="boundary">
         <h3>Authority boundary</h3>
-        <div><span class="legend-dot editable"></span><strong>Editable</strong><small>Supported persona and soft preferences</small></div>
+        <div><span class="legend-dot editable"></span><strong>Editable</strong><small>Supported persona, purpose and soft preferences</small></div>
         <div><span class="legend-dot calibration"></span><strong>Calibration owner</strong><small>Measurements and physical corrections stay with RGD Calibration</small></div>
         <div><span class="legend-dot locked"></span><strong>Protected / read only</strong><small>Identity claims, hardware, safety and authority are not editable here</small></div>
       </div>

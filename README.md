@@ -85,3 +85,28 @@ Both existing Chromium paths now test rejected review/confirmation, preservation
 on successful review, stale review invalidation, section navigation, export
 roundtrip and mobile overflow. Closing/reloading a hosted tab still loses
 the draft by design.
+
+
+## PROFILE-01B — domain editor expansion
+
+One explicit source-leaf allowlist in domain_fields.py drives editable fields,
+types, limits and ownership in both UI and API. Existing canonical source files
+and JSONC spans remain authoritative. Identity: public name, declared role,
+pronoun. Communication: language and speech pace; tone/style enums and
+confirmation frequency are read-only pending qualified vocabulary/policy.
+Mission is the existing aspirations document, not a new mission schema:
+edit existing aspiration descriptions and learning completion targets;
+IDs, metrics, references, recorded progress and self-optimization policy
+remain untouched. Editor wording does not certify semantic fit or policy
+admission. Orchestra expands only bounded soft preferences in the unique
+default profile; reflex, risk, compliance, honesty, suffering minimization,
+execution thresholds and profile switching are protected.
+
+Body/calibration and Constraints show bounded source-backed read-only
+projections, never invented telemetry or verified physical state. Missing,
+invalid or ambiguous source leaves are not synthesized. The Overview has
+quick fields and a domain map; dedicated views share one draft/review.
+Existing limits (text length, 40–300 WPM, language tag syntax, 0–1 weights)
+are authoring guardrails, not new normative OpenRGD schema. Kernel selection
+is shown separately; social_identity and aspirations in the pinned reference
+are not selected by its kernel. No change to Core, Cognition or robot runtime.
