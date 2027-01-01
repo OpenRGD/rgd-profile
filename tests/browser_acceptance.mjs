@@ -44,6 +44,8 @@ try {
   await page.locator("#assistant-answer").fill("Guided Research");
   await page.locator("#assistant-next").click();
   await page.waitForFunction(()=>document.querySelector("#assistant-step")?.textContent.includes("MISSION"));
+  assert.match(await page.locator("#assistant-transcript").innerText(),/Guided Research/);
+  assert.match(await page.locator("#assistant-transcript").innerText(),/What public name/);
   await page.locator("#assistant-skip").click();
   await page.waitForFunction(()=>document.querySelector("#assistant-step")?.textContent.includes("COMMUNICATION"));
   await page.locator("#assistant-skip").click();

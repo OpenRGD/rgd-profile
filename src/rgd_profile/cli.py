@@ -10,7 +10,7 @@ import webbrowser
 
 from .core_adapter import CoreAdapter, CoreError
 from .workspace import Workspace, MAX_ARCHIVE, read_archive, read_directory
-from .assistant import ai_available, interview
+from .assistant import AssistantError, ai_status, interview
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -44,7 +44,7 @@ def create_server(workspace):
 
         def reply(self, value, status=200):
             if isinstance(value, dict) and "fields" in value and "base" in value:
-                value["assistant_ai_available"] = ai_available()
+                value.update(ai_status())
             self.send_bytes(status, json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8"))
 
         def authorize(self, mutation=False):
@@ -114,6 +114,8 @@ def create_server(workspace):
                     self.send_bytes(200, workspace.export(base), "application/zip", download=True)
                 else:
                     self.reply({"error": "Unknown operation."}, 404)
+            except AssistantError as exc:
+                self.reply({"error": str(exc)}, exc.status)
             except (ValueError, KeyError, TypeError, RecursionError, OverflowError) as exc:
                 self.reply({"error": str(exc)[:240]}, 400)
             except OSError:

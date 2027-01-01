@@ -20,7 +20,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .core_adapter import CORE_COMMIT, CoreAdapter, CoreError
 from .workspace import Workspace, archive_project, read_archive
-from .assistant import AssistantError, ai_available, interview
+from .assistant import AssistantError, ai_status, interview
 
 MAX_ZIP = 3_000_000
 MAX_REQUEST = 4_200_000
@@ -77,11 +77,11 @@ def proposal_digest(base, changes, diff):
                                      "base": base, "changes": changes, "diff": diff}))
 
 
-def projected_state(workspace, base, proposal=None):
+def projected_state(workspace, base, proposal=None, *, oidc_token=None):
     state = workspace.state()
     state["base"] = base
     state["proposal"] = proposal
-    state["assistant_ai_available"] = ai_available()
+    state.update(ai_status(hosted=True,oidc_token=oidc_token))
     # Do not expose subprocess diagnostics containing ephemeral server paths.
     for diagnostic in (state["diagnostic"], state["saved"]):
         if diagnostic:
@@ -92,7 +92,7 @@ def projected_state(workspace, base, proposal=None):
     return state
 
 
-def operate(data, *, build_receipt=None):
+def operate(data, *, build_receipt=None, oidc_token=None):
     """No global document state: every operation uses a new private Workspace."""
     if not isinstance(data, dict):
         raise ValueError("Expected a request object.")
@@ -113,7 +113,7 @@ def operate(data, *, build_receipt=None):
         if not workspace.diagnostic["verified"]:
             raise CoreError("Core reference could not be verified.")
         archive = archive_project(workspace.files)
-        return {"state": projected_state(workspace, digest(archive)),
+        return {"state": projected_state(workspace, digest(archive), oidc_token=oidc_token),
                 "archive": encode_archive(archive)}
 
     raw = decode_archive(data["archive"])
@@ -122,13 +122,13 @@ def operate(data, *, build_receipt=None):
         raise ValueError("The source document changed. Reopen and review.")
     workspace.open(read_archive(raw))
     if op in ("import", "discard"):
-        return {"state": projected_state(workspace, base)}
+        return {"state": projected_state(workspace, base, oidc_token=oidc_token)}
     if op == "document":
         if not isinstance(data["name"], str):
             raise ValueError("Invalid document name.")
         return {"text": workspace.document(workspace.token, data["name"])}
     if op == "assist":
-        return {"assistant": interview(workspace, data["interview"])}
+        return {"assistant": interview(workspace, data["interview"],hosted=True,oidc_token=oidc_token)}
     changes = data["changes"]
     if not isinstance(changes, dict):
         raise ValueError("Invalid changes.")
@@ -137,13 +137,13 @@ def operate(data, *, build_receipt=None):
     proposed = workspace.propose(workspace.token, changes)
     expected = proposal_digest(base, changes, proposed["pending"])
     if op == "propose":
-        return {"state": projected_state(workspace, base, expected)}
+        return {"state": projected_state(workspace, base, expected, oidc_token=oidc_token)}
     supplied = data["proposal"]
     if not isinstance(supplied, str) or not DIGEST.fullmatch(supplied) or not secrets.compare_digest(expected, supplied):
         raise ValueError("The reviewed proposal changed. Review it again.")
     workspace.confirm(workspace.token, proposed["proposal"])
     archive = workspace.export(workspace.token)
-    return {"state": projected_state(workspace, base), "archive": encode_archive(archive)}
+    return {"state": projected_state(workspace, base, oidc_token=oidc_token), "archive": encode_archive(archive)}
 
 
 def make_app(*, test_origin=None, build_receipt=None):
@@ -214,12 +214,17 @@ def make_app(*, test_origin=None, build_receipt=None):
     for path in ASSETS:
         app.add_url_rule(path, endpoint="asset:" + path, view_func=asset, methods=["GET"])
 
+    def current_oidc():
+        # This is the platform-injected request token, never supplied in JSON.
+        # The local acceptance harness cannot enable the hosted credential.
+        return request.headers.get("x-vercel-oidc-token") if test_origin is None else None
+
     @app.get("/api/state")
     def state():
         try:
             workspace = Workspace(CoreAdapter(build_receipt=build_receipt))
             state = workspace.state()
-            state["assistant_ai_available"] = ai_available()
+            state.update(ai_status(hosted=True,oidc_token=current_oidc()))
             return reply(state)
         except CoreError as exc:
             return reply({"error": str(exc)}, 503)
@@ -249,9 +254,9 @@ def make_app(*, test_origin=None, build_receipt=None):
         try:
             data = json.loads(request.get_data(cache=False), object_pairs_hook=unique_pairs,
                               parse_constant=nonfinite)
-            return reply(operate(data, build_receipt=build_receipt))
+            return reply(operate(data, build_receipt=build_receipt,oidc_token=current_oidc()))
         except AssistantError as exc:
-            return reply({"error": str(exc)}, 400)
+            return reply({"error": str(exc)}, exc.status)
         except CoreError:
             return reply({"error": "Core operation failed; source document was not modified."}, 422)
         except ValueError as exc:

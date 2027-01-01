@@ -386,10 +386,12 @@ function resetAssistant(){
   $("assistant-start").hidden=false;$("assistant-question").hidden=true;
   $("assistant-result").hidden=true;$("assistant-reset").hidden=true;
   $("assistant-cautions").replaceChildren();$("assistant-suggestions").replaceChildren();
+  $("assistant-transcript").replaceChildren();$("assistant-transcript").hidden=true;
 }
 function assistantControls(){
   const available=state?.assistant_ai_available===true;
-  $("assistant-provider").textContent=available?"Configured AI Gateway · explicit opt-in.":"AI provider not configured. Guided mode works without external inference.";
+  const model=state?.assistant_ai_model||"GPT-5.4 mini";
+  $("assistant-provider").textContent=available?model+" · AI Gateway · up to three follow-ups · explicit opt-in.":model+" · AI pilot pending admission. Guided mode works without external inference.";
   $("assistant-consent-row").hidden=!available;
   $("assistant-ai").disabled=busy||!state?.fields?.length||!available||!$("assistant-consent").checked||!$("assistant-story").value.trim();
   $("assistant-guide").disabled=busy||!state?.fields?.length;
@@ -400,6 +402,18 @@ function assistantControls(){
 }
 function showAssistant(result){
   assistantResult=result;
+  const transcript=$("assistant-transcript");
+  transcript.replaceChildren();
+  if(interviewState.mode==="ai") {
+    const story=el("div",undefined,"assistant-turn user-turn");
+    story.append(el("small","YOUR STORY"),el("p",interviewState.story));transcript.append(story);
+  }
+  for(const entry of interviewState.answers){
+    const row=el("div",undefined,"assistant-turn");
+    row.append(el("small",entry.topic.toUpperCase()),el("strong",entry.question),el("p",entry.answer||"Skipped · existing value retained unless requested elsewhere"));
+    transcript.append(row);
+  }
+  transcript.hidden=!transcript.childElementCount;
   $("assistant-start").hidden=true;$("assistant-reset").hidden=false;
   $("assistant-question").hidden=result.complete;$("assistant-result").hidden=!result.complete;
   $("assistant-cautions").replaceChildren();
@@ -409,7 +423,8 @@ function showAssistant(result){
   }
   if(!result.complete){
     const q=result.question;
-    $("assistant-step").textContent="QUESTION "+(interviewState.answers.length+1)+" · "+q.topic.toUpperCase();
+    const limit=interviewState.mode==="ai"?(state?.assistant_ai_max_followups||3):4;
+    $("assistant-step").textContent="QUESTION "+(interviewState.answers.length+1)+" / "+limit+" · "+q.topic.toUpperCase();
     $("assistant-prompt").textContent=q.prompt;$("assistant-context").textContent=q.context||"";
     const control=$("assistant-answer-control");control.replaceChildren();
     const input=el(q.kind==="choice"?"select":"textarea");input.id="assistant-answer";
@@ -428,6 +443,7 @@ function showAssistant(result){
       check.type="checkbox";check.dataset.index=String(i);check.checked=false;
       check.addEventListener("change",assistantControls);
       const content=el("div");content.append(el("strong",s.label),el("p",JSON.stringify(s.before)+" → "+JSON.stringify(s.value)),el("small",s.reason));
+      if(s.basis?.length)content.append(el("small","Based on: "+s.basis.map(ref=>ref==="story"?"your story":ref.replace("answer:","answer · ")).join(", "),"assistant-basis"));
       row.append(check,content);$("assistant-suggestions").append(row);
     }
     if(!result.suggestions?.length)$("assistant-suggestions").append(el("p","No changes suggested. You can continue editing manually."));
@@ -453,7 +469,7 @@ function answerAssistant(skip){
       throw new Error("The draft changed. Restart the interview.");
     const answer=skip?"":$("assistant-answer").value;
     if(!skip&&!answer.trim())throw new Error("Enter an answer or skip.");
-    await turnAssistant({...interviewState,answers:[...interviewState.answers,{topic:assistantResult.question.topic,answer}]});
+    await turnAssistant({...interviewState,answers:[...interviewState.answers,{topic:assistantResult.question.topic,question:assistantResult.question.prompt,answer}]});
   },"Interview updated.");
 }
 $("assistant-story").addEventListener("input",assistantControls);

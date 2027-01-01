@@ -67,12 +67,13 @@
       <section id="assistant-panel" class="panel assistant-panel" hidden>
         <div class="section-label"><span>03A</span> PROFILE ASSISTANT</div>
         <h2>Tell us who your robot should be.</h2>
-        <p>Advisory proposals only. You choose changes and review them in the existing editor.</p>
+        <p>Describe the robot you want. The assistant asks only what is needed, then proposes changes for your review.</p>
+        <div id="assistant-transcript" class="assistant-transcript" aria-label="Interview transcript" hidden></div>
         <div id="assistant-start">
           <label for="assistant-story">Describe its purpose, personality and environment</label>
           <textarea id="assistant-story" maxlength="2400" rows="5" placeholder="Example: A research companion, patient, curious, speaks Italian, prioritizes reliable work."></textarea>
           <p id="assistant-provider"></p>
-          <label id="assistant-consent-row" class="assistant-check" hidden><input id="assistant-consent" type="checkbox"> Send my story, answers and supported source declarations to the configured AI Gateway provider. No raw archive or protected identity data. Requests may incur charges.</label>
+          <label id="assistant-consent-row" class="assistant-check" hidden><input id="assistant-consent" type="checkbox"> Send my story, questions, answers and supported source declarations (including the public name) to the selected AI Gateway provider. Do not include private or sensitive information. The raw archive and protected identity fields are excluded. Requests may incur charges.</label>
           <div class="actions"><button type="button" id="assistant-guide" class="secondary">Guided interview</button><button type="button" id="assistant-ai">AI interview</button></div>
         </div>
         <div id="assistant-question" hidden>
