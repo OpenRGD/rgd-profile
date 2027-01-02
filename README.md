@@ -209,3 +209,19 @@ with Profile absent from the consumer environment. The two existing soft
 weights are eligible; persona and aspirations require explicit selection
 and disclosure. No new runtime integration, activation or model calls.
 See [PROFILE-01E handoff and limits](docs/PROFILE-01E-COGNITION-INTEROP.md).
+
+
+## PROFILE-01F — producer readiness for common distribution
+
+The wheel now uses an explicit package/resource declaration and pinned build
+tools in CI. The same source is rebuilt twice, with the original wheel bytes,
+root-only lock and installed status observation retained as candidate evidence.
+
+    rgd-profile status
+
+This bounded command reports installed package version and UI resource
+presence only; no editor startup, Core check or authorization. The normal
+local authoring invocation remains unchanged. This is not a Manager release,
+complete authoring dependency closure or interactive launch contract.
+See [distribution handoff](docs/PROFILE-01F-DISTRIBUTION-HANDOFF.md) for the
+actual Core/Registry/Manager/Console gates and owner review.

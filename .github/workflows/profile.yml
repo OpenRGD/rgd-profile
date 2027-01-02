@@ -1,4 +1,4 @@
-name: PROFILE-01E
+name: PROFILE-01F
 on:
   pull_request:
 permissions:
@@ -9,8 +9,14 @@ jobs:
     strategy:
       matrix:
         python: ['3.10', '3.12']
+    env:
+      SOURCE_DATE_EPOCH: '946684800'
+      PYTHONHASHSEED: '0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -27,8 +33,50 @@ jobs:
           deps = tomllib.loads(Path("web/pyproject.toml").read_text())["project"]["dependencies"]
           subprocess.run([sys.executable, "-m", "pip", "install", *deps], check=True)
           PY
-          python -m pip wheel --no-deps . -w /tmp/profile-dist
-          python -m pip install --no-deps /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl
+          TOOLS="$RUNNER_TEMP/profile-build-tools"
+          SRC="$RUNNER_TEMP/profile-build-source"
+          mkdir -p "$TOOLS" "$SRC"
+          python -m pip download --only-binary=:all: --no-deps setuptools==80.9.0 wheel==0.45.1 -d "$TOOLS"
+          python -m pip install --no-index --find-links "$TOOLS" setuptools==80.9.0 wheel==0.45.1
+          git archive HEAD | tar -xf - -C "$SRC"
+          python -m pip wheel --no-build-isolation --no-index --no-deps "$SRC" -w /tmp/profile-dist
+          python -m pip install --no-index --no-deps /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl
+      - name: Candidate wheel reproducibility and isolated status
+        if: matrix.python == '3.10'
+        run: |
+          SECOND="$RUNNER_TEMP/profile-build-second"
+          REPORT="$RUNNER_TEMP/profile-producer-candidate"
+          mkdir -p "$SECOND" "$REPORT"
+          git archive HEAD | tar -xf - -C "$SECOND"
+          python -m pip wheel --no-build-isolation --no-index --no-deps "$SECOND" -w "$RUNNER_TEMP/profile-dist-second"
+          cmp /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl "$RUNNER_TEMP/profile-dist-second/rgd_profile-0.1.0-py3-none-any.whl"
+          python -I tools/producer_candidate.py /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl "$RUNNER_TEMP/profile-build-tools" "$REPORT"
+          python -m venv "$RUNNER_TEMP/profile-status-env"
+          STATUS="$RUNNER_TEMP/profile-status-env/bin"
+          "$STATUS/python" -m pip install --no-index --no-deps --require-hashes --find-links "$REPORT/wheelhouse" -r "$REPORT/root-wheel.lock"
+          cd "$RUNNER_TEMP"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LANG=C.UTF-8 "$STATUS/python" -I -c 'from importlib.util import find_spec; assert find_spec("openrgd") is None; assert find_spec("flask") is None'
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LANG=C.UTF-8 "$STATUS/rgd-profile" status > "$REPORT/status.json" 2> "$REPORT/status.stderr"
+          test ! -s "$REPORT/status.stderr"
+          "$STATUS/python" -I - "$REPORT" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          directory=Path(sys.argv[1])
+          raw=(directory/"status.json").read_bytes()
+          value=json.loads(raw)
+          assert value=={"package":"rgd-profile","package_version":"0.1.0",
+              "entry_point":"rgd_profile.cli:main","editor_assets_present":True,
+              "core_state":"NOT_ASSESSED","editor_started":False,
+              "operational_state":"NOT_ASSESSED","grants_authority":False}
+          (directory/"status-sha256.txt").write_text("sha256:"+hashlib.sha256(raw).hexdigest()+"\n")
+          print("PROFILE_01F_ROOT_WHEEL_STATUS_PASS",json.dumps(value,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.10'
+        with:
+          name: profile-producer-candidate
+          path: ${{ runner.temp }}/profile-producer-candidate/
+          retention-days: 7
       - name: Core-backed source and HTTP acceptance
         run: python -I -m unittest discover -s tests -v
 

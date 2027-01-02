@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools==80.9.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,8 +13,10 @@ dependencies = []
 [project.scripts]
 rgd-profile = "rgd_profile.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["rgd_profile"]
+include-package-data = false
 
 [tool.setuptools.package-data]
 rgd_profile = ["static/*.html", "static/*.js", "static/*.css"]
