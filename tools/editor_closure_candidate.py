@@ -1,7 +1,7 @@
 """Prepare candidate exact wheel lock using the shared application review emitter.
 
-Two explicitly selected roots (Profile and its separately verified Core).
-Not a D.4A single-root admission, provenance review or release approval.
+One declared Profile root with independently selected exact Core bytes.
+Candidate inventory, not D.4A admission, provenance review or release approval.
 Run only in trusted CI with fixed upstream tool imports.
 """
 from email.parser import BytesParser
@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import platform
 import sys
+import subprocess
 import zipfile
 
 from application_closure import candidate_application_lock
@@ -22,7 +23,10 @@ def main():
     wheels = {p.name: p.read_bytes() for p in paths}
     lock, oversized = candidate_application_lock(wheels)
     selected = pins(lock)
-    if selected.get("rgd-profile") != ("0.1.0", "sha256:0220ca290e2b0a5001c93fddfef479bd2a1b4d507e83c8583e35b38bd7c28e0e"):
+    producer = json.loads((report.parent/"profile-producer-candidate/producer-evidence.json").read_text())
+    repo = Path(__file__).resolve().parents[1]
+    commit = subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
+    if producer["source_commit"] != commit or selected.get("rgd-profile") != ("0.1.0", producer["artifact"]["sha256"]):
         raise SystemExit("Profile root wheel changed.")
     if selected.get("rgd", ("", ""))[0] != "0.1.1":
         raise SystemExit("Core wheel version changed.")
@@ -39,10 +43,10 @@ def main():
                           "size_bytes": len(raw), "requires_dist": meta.get_all("Requires-Dist", [])})
     (report / "requirements.lock").write_bytes(lock)
     (report / "closure-evidence.json").write_text(json.dumps({
-        "scope": "TWO_ROOT_OFFLINE_EDITOR_CANDIDATE",
+        "scope": "SINGLE_DECLARED_ROOT_OFFLINE_EDITOR_CANDIDATE",
         "target": target(platform.python_version()),
-        "roots": ["rgd-profile", "rgd"],
-        "profile_source_commit": "a0d7e16ef6dacde783cbe9d0f749f7b8d15c66a6",
+        "roots": ["rgd-profile"],
+        "profile_source_commit": commit,
         "core_source_commit": "2647c38320b3085a932a0c1eab3d9b1b3aa46e24",
         "constraint_source_commit": "ff4e8790fa8c5fe076366cd5491b87a78fef1bc5",
         "lock_sha256": "sha256:" + hashlib.sha256(lock).hexdigest(),
@@ -54,7 +58,7 @@ def main():
         "installable_by_manager": False,
         "grants_authority": False,
     }, indent=2, sort_keys=True) + "\n")
-    print("PROFILE_01F2_CANDIDATE_LOCK", len(inventory), "wheels; two explicit roots")
+    print("PROFILE_01F2B_CANDIDATE_LOCK", len(inventory), "wheels; one declared root")
     print("PROFILE_01F2_CURRENT_TARGET_LIMITS", json.dumps(oversized))
 
 

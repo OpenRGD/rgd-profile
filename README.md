@@ -1,12 +1,12 @@
 # RGD Profile
 
-Independent OpenRGD profile viewer and canonical authoring workspace. Candidate v0.1, PROFILE-01A.
+Independent OpenRGD profile viewer and canonical authoring workspace. Candidate v0.1. Licensed under MIT; see LICENSE.
 
 Open a local ZIP/RGD document or create a reference project using Core. Inspect source files, review a public-name or soft Orchestra preference change, confirm a new revision, verify it through Core, and download an ordinary ZIP-packaged RGD document. The original source remains intact.
 
 ## Run locally from source
 
-Use a fresh Python 3.10+ virtual environment. Install the exact reviewed Core source (the VCS installation metadata is checked by Profile):
+Use a fresh Python 3.10+ virtual environment. The wheel declares rgd==0.1.1; the package version alone is not sufficient. Install the exact reviewed Core source first (the VCS installation metadata is checked by Profile):
 
     python -m venv .venv
     source .venv/bin/activate
