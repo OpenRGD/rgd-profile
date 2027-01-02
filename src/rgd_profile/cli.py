@@ -3,8 +3,10 @@ import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib import resources
 import json
+from importlib.metadata import version
 from pathlib import Path
 import secrets
+import sys
 from urllib.parse import urlsplit
 import webbrowser
 
@@ -134,11 +136,33 @@ def create_server(workspace):
     return server, token
 
 
-def main():
-    parser = argparse.ArgumentParser(description="RGD Profile local authoring")
+def package_status():
+    """Deterministic installed-package observation; no Core, server or device."""
+    assets = resources.files("rgd_profile").joinpath("static")
+    present = all(assets.joinpath(filename).is_file()
+                  for filename, _media in ASSETS.values())
+    result = {
+        "package": "rgd-profile",
+        "package_version": version("rgd-profile"),
+        "entry_point": "rgd_profile.cli:main",
+        "editor_assets_present": present,
+        "core_state": "NOT_ASSESSED",
+        "editor_started": False,
+        "operational_state": "NOT_ASSESSED",
+        "grants_authority": False,
+    }
+    print(json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False))
+    return 0 if present else 1
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv == ["status"]:
+        return package_status()
+    parser = argparse.ArgumentParser(description="RGD Profile local authoring (status: read-only package observation)")
     parser.add_argument("--project", type=Path, help="Copy a local project directory or ZIP/RGD archive")
     parser.add_argument("--no-browser", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         workspace = Workspace(CoreAdapter())
         if args.project:
@@ -163,4 +187,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
