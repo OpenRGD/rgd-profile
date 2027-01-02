@@ -31,6 +31,7 @@
         <button type="button" class="nav" data-view="body" aria-pressed="false"><span>⌘</span> Body &amp; calibration</button>
         <button type="button" class="nav" data-view="constraints" aria-pressed="false"><span>⬡</span> Constraints</button>
         <button type="button" class="nav" data-view="assistant" aria-pressed="false"><span>✧</span> Profile Assistant</button>
+        <button type="button" class="nav" data-view="templates" aria-pressed="false"><span>◇</span> Templates</button>
         <button type="button" class="nav" data-view="source" aria-pressed="false"><span>▤</span> Source files</button>
       </nav>
       <div class="section-label source-label"><span>02</span> DOCUMENT LIBRARY</div>
@@ -87,6 +88,29 @@
         </div>
         <div id="assistant-cautions" class="assistant-cautions"></div>
         <div class="actions"><button type="button" id="assistant-reset" class="secondary" hidden>Restart interview</button></div>
+      </section>
+      <section id="template-panel" class="panel template-panel" hidden>
+        <div class="section-label"><span>03B</span> TEMPLATE LIBRARY</div>
+        <h2>Start with a personality.</h2>
+        <p>Choose an orientation or compare with a verified RGD. Select only the changes you want to bring into your current draft.</p>
+        <div class="section-label template-subheading">PRESETS / ORCHESTRA</div>
+        <div id="template-presets" class="template-presets"></div>
+        <div class="template-import">
+          <div class="section-label">REUSE / EXISTING RGD</div>
+          <p>Import a second archive as a source of preferences. Your open profile remains the target.</p>
+          <label for="template-donor" class="sr">Donor RGD archive</label>
+          <input type="file" id="template-donor" accept=".rgd,.zip">
+          <button type="button" id="template-compare" class="secondary">Compare imported RGD</button>
+          <small id="template-limit"></small>
+        </div>
+        <div id="template-result" hidden>
+          <div class="section-label">TRANSFER REVIEW</div>
+          <h3 id="template-origin"></h3><p id="template-source-root" class="template-root"></p>
+          <p id="template-summary"></p><p id="template-stale" class="inspector-note" hidden>Draft changed. Compare again before applying.</p>
+          <div id="template-suggestions"></div>
+          <div class="actions"><button type="button" id="template-apply">Apply selected to draft</button></div>
+          <div id="template-skipped"></div><div id="template-notes" class="assistant-cautions"></div>
+        </div>
       </section>
       <section class="panel review-panel" id="review" hidden>
         <div class="section-label"><span>04</span> REVISION REVIEW</div><h2>Review changes</h2><p>Confirm the exact differences below. The source remains unchanged.</p>

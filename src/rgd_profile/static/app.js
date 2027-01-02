@@ -87,6 +87,10 @@ async function previewRequest(path, data) {
     body:JSON.stringify(input)
   });
   const result = await responseJson(r);
+  if (op === "template") {
+    if (!result.template || !Array.isArray(result.template.suggestions)) throw new Error("Invalid template response.");
+    return result;
+  }
   if (op === "assist") {
     if (!result.assistant || typeof result.assistant.complete !== "boolean") throw new Error("Invalid assistant response.");
     return result;
@@ -182,8 +186,9 @@ const QUICK = new Set(["public_name","task_success_weight_float","divergent_thin
 function applyView() {
   for (const b of document.querySelectorAll("#navigation [data-view]")) b.setAttribute("aria-pressed",String(b.dataset.view===view));
   $("editor-title").textContent=view==="overview"?"Quick configuration":DOMAINS[view]||"Source";
-  $("personalize").hidden=view==="source"||view==="assistant";
+  $("personalize").hidden=["source","assistant","templates"].includes(view);
   $("assistant-panel").hidden=view!=="assistant";
+  $("template-panel").hidden=view!=="templates";
   $("domain-summary").hidden=view!=="overview";
   let visible=0;
   for (const item of $("fields").querySelectorAll(".field")) {
@@ -238,12 +243,14 @@ function updateControls() {
   badge.className="draft-badge"+(saved?" verified":review?" reviewed":changed?" dirty":"");
   updateHero();
   assistantControls();
+  templateControls();
 }
 function render(next, transition="preserve") {
   const replacement=transition==="replace"||next.base!==state?.base;
   state=checkedState(next);
   if(replacement || transition==="discard") {
     resetDraft();
+    resetTemplate();
     if(replacement) {view="overview";selectedField=null;resetSource();resetAssistant();}
   }
   $("workspace").hidden=!state.base; $("empty").hidden=!!state.base;
@@ -305,6 +312,7 @@ function render(next, transition="preserve") {
   }
   if(!state.fields.length && !(state.readonly||[]).length)$("fields").append(el("p","No supported editable fields in this document."));
   renderDomains();
+  renderTemplateCatalog();
   $("diff").replaceChildren();
   for(const d of state.pending||[]){
     const item=el("div",undefined,"diff");item.append(el("strong",d.label),el("p",d.file+" · "+d.path.join(".")));
@@ -488,5 +496,96 @@ $("assistant-apply").addEventListener("click",()=>{
   reviewedDraft=null;savedDraft=null;
   resetAssistant();view="overview";render(state);
   message("Selected suggestions added to your draft. Review changes before verification.");
+});
+// Template comparison is advisory, scoped to this source and exact draft.
+let templateResult=null, templateSnapshot=null, donorFile=null;
+function resetTemplate(){
+  templateResult=null;templateSnapshot=null;donorFile=null;
+  $("template-donor").value="";$("template-result").hidden=true;
+  $("template-suggestions").replaceChildren();$("template-skipped").replaceChildren();
+  $("template-notes").replaceChildren();
+}
+function renderTemplateCatalog(){
+  const target=$("template-presets");target.replaceChildren();
+  for(const p of state?.template_presets||[]){
+    const button=el("button",undefined,"template-preset");button.type="button";button.dataset.preset=p.id;
+    button.append(el("strong",p.label),el("small",p.description),el("span",p.fields_count+" preference fields","eyebrow"));
+    button.addEventListener("click",()=>compareTemplate(p.id));target.append(button);
+  }
+  $("template-limit").textContent=hosted?"Preview: target + donor archives together up to 3 MB. Larger transfers use the local editor.":"Local donor archive limit: 8 MiB.";
+}
+function templateControls(){
+  const ready=!!state?.fields?.length&&!busy;
+  for(const button of $("template-presets").querySelectorAll("button"))button.disabled=!ready;
+  $("template-donor").disabled=!ready;
+  $("template-compare").disabled=!ready||!donorFile;
+  const stale=!!templateResult&&templateSnapshot!==snapshot();
+  $("template-stale").hidden=!stale;
+  $("template-apply").disabled=!ready||!templateResult||stale||!$("template-suggestions").querySelector("input:checked");
+  for(const input of $("template-suggestions").querySelectorAll("input"))input.disabled=!ready||stale;
+}
+function encodedBytes(value){
+  return Math.floor(value.length*3/4)-(value.endsWith("==")?2:value.endsWith("=")?1:0);
+}
+function showTemplate(result){
+  templateResult=result;
+  $("template-origin").textContent=result.origin.label;
+  $("template-source-root").textContent=result.origin.source_root||"Illustrative preset · not a reference profile";
+  $("template-summary").textContent=result.suggestions.length+" differences · "+result.unchanged+" unchanged · "+result.skipped.length+" incompatible";
+  const list=$("template-suggestions");list.replaceChildren();
+  for(const [i,s] of result.suggestions.entries()){
+    const row=el("label",undefined,"assistant-suggestion"),check=el("input");
+    check.type="checkbox";check.dataset.index=String(i);check.checked=false;
+    check.addEventListener("change",templateControls);
+    const content=el("div");content.append(el("strong",s.label),el("p",JSON.stringify(s.before)+" → "+JSON.stringify(s.value)),el("small",s.reason));
+    if(s.context)content.append(el("small",s.context,"assistant-basis"));
+    row.append(check,content);list.append(row);
+  }
+  if(!result.suggestions.length)list.append(el("p","No compatible differences to apply."));
+  const skipped=$("template-skipped");skipped.replaceChildren();
+  if(result.skipped.length){
+    skipped.append(el("h3","Incompatible fields"));
+    for(const s of result.skipped)skipped.append(el("p",s.label+" · "+s.reason));
+  }
+  const notes=$("template-notes");notes.replaceChildren();
+  for(const note of result.notes)notes.append(el("p",note));
+  $("template-result").hidden=false;
+  templateControls();
+}
+function compareTemplate(preset=null){
+  perform(async()=>{
+    // Clear the previous comparison before requesting another one. The
+    // target/draft and donor selection remain available on request failure.
+    templateResult=null;templateSnapshot=null;$("template-result").hidden=true;
+    const values=changesFromDraft(), before=snapshot();
+    let payload;
+    if(preset!==null)payload={mode:"preset",preset,draft:values};
+    else{
+      if(!donorFile)throw new Error("Choose a donor RGD archive.");
+      if(donorFile.size>uploadLimit)throw new Error("Donor archive exceeds the limit.");
+      if(hosted&&encodedBytes(previewArchive)+donorFile.size>uploadLimit)
+        throw new Error("Target and donor together exceed 3 MB. Use the local editor.");
+      payload={mode:"donor",donor:await fileBase64(donorFile),draft:values};
+    }
+    const result=await request("/api/template",{base:state.base,template:payload});
+    if(!result?.template||!Array.isArray(result.template.suggestions))throw new Error("Invalid template response.");
+    templateSnapshot=before;showTemplate(result.template);
+  },"Template compared. Select the changes you want to keep.");
+}
+$("template-donor").addEventListener("change",()=>{
+  donorFile=$("template-donor").files[0]||null;
+  templateResult=null;templateSnapshot=null;$("template-result").hidden=true;templateControls();
+});
+$("template-compare").addEventListener("click",()=>compareTemplate());
+$("template-apply").addEventListener("click",()=>{
+  if(busy||!templateResult||templateSnapshot!==snapshot())return message("Draft changed. Compare again.",true);
+  const selected=[...$("template-suggestions").querySelectorAll("input:checked")];
+  const suggestions=selected.map(input=>templateResult.suggestions[Number(input.dataset.index)]);
+  if(!suggestions.length||suggestions.some(s=>!state.fields.some(f=>f.key===s.key&&f.group!=="identity")))
+    return message("Unsupported template selection.",true);
+  for(const s of suggestions)draft.set(s.key,String(s.value));
+  reviewedDraft=null;savedDraft=null;
+  resetTemplate();view="overview";render(state);
+  message("Selected template preferences added to draft. Review changes before verification.");
 });
 perform(async()=>render(await request("/api/state"),"replace"),"Workspace ready.");

@@ -11,6 +11,7 @@ import webbrowser
 from .core_adapter import CoreAdapter, CoreError
 from .workspace import Workspace, MAX_ARCHIVE, read_archive, read_directory
 from .assistant import AssistantError, ai_status, interview
+from .templates import TemplateError, MAX_TEMPLATE_REQUEST, template_catalog, template_proposal
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -45,6 +46,7 @@ def create_server(workspace):
         def reply(self, value, status=200):
             if isinstance(value, dict) and "fields" in value and "base" in value:
                 value.update(ai_status())
+                value["template_presets"] = template_catalog()
             self.send_bytes(status, json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8"))
 
         def authorize(self, mutation=False):
@@ -77,7 +79,8 @@ def create_server(workspace):
                 if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
                     raise ValueError("Invalid request framing.")
                 size = int(self.headers.get("Content-Length", "-1"))
-                limit = MAX_ARCHIVE if self.path == "/api/import" else (131072 if self.path == "/api/assist" else 65536)
+                limit = {"/api/import": MAX_ARCHIVE, "/api/template": MAX_TEMPLATE_REQUEST,
+                         "/api/assist": 131072}.get(self.path, 65536)
                 if not 0 <= size <= limit:
                     raise ValueError("Request exceeds limit.")
                 body = self.rfile.read(size)
@@ -108,6 +111,11 @@ def create_server(workspace):
                 elif self.path == "/api/assist":
                     workspace.require_base(base)
                     self.reply({"assistant": interview(workspace, data.get("interview"))})
+                elif self.path == "/api/template":
+                    if set(data) != {"base", "template"}:
+                        raise TemplateError("Malformed template request.")
+                    workspace.require_base(base)
+                    self.reply({"template": template_proposal(workspace, data["template"])})
                 elif self.path == "/api/document":
                     self.reply({"text": workspace.document(base, data.get("name"))})
                 elif self.path == "/api/export":
