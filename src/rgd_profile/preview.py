@@ -21,6 +21,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from .core_adapter import CORE_COMMIT, CoreAdapter, CoreError
 from .workspace import Workspace, archive_project, read_archive
 from .assistant import AssistantError, ai_status, interview
+from .templates import TemplateError, template_catalog, template_proposal
 
 MAX_ZIP = 3_000_000
 MAX_REQUEST = 4_200_000
@@ -82,6 +83,7 @@ def projected_state(workspace, base, proposal=None, *, oidc_token=None):
     state["base"] = base
     state["proposal"] = proposal
     state.update(ai_status(hosted=True,oidc_token=oidc_token))
+    state["template_presets"] = template_catalog()
     # Do not expose subprocess diagnostics containing ephemeral server paths.
     for diagnostic in (state["diagnostic"], state["saved"]):
         if diagnostic:
@@ -104,6 +106,7 @@ def operate(data, *, build_receipt=None, oidc_token=None):
         "discard": {"op", "archive", "base"},
         "confirm": {"op", "archive", "base", "changes", "proposal"},
         "assist": {"op", "archive", "base", "interview"},
+        "template": {"op", "archive", "base", "template"},
     }
     if not isinstance(op, str) or op not in shapes or set(data) != shapes[op]:
         raise ValueError("Unknown or malformed preview operation.")
@@ -129,6 +132,8 @@ def operate(data, *, build_receipt=None, oidc_token=None):
         return {"text": workspace.document(workspace.token, data["name"])}
     if op == "assist":
         return {"assistant": interview(workspace, data["interview"],hosted=True,oidc_token=oidc_token)}
+    if op == "template":
+        return {"template": template_proposal(workspace, data["template"], max_donor=MAX_ZIP-len(raw))}
     changes = data["changes"]
     if not isinstance(changes, dict):
         raise ValueError("Invalid changes.")
@@ -225,6 +230,7 @@ def make_app(*, test_origin=None, build_receipt=None):
             workspace = Workspace(CoreAdapter(build_receipt=build_receipt))
             state = workspace.state()
             state.update(ai_status(hosted=True,oidc_token=current_oidc()))
+            state["template_presets"] = template_catalog()
             return reply(state)
         except CoreError as exc:
             return reply({"error": str(exc)}, 503)
@@ -255,6 +261,8 @@ def make_app(*, test_origin=None, build_receipt=None):
             data = json.loads(request.get_data(cache=False), object_pairs_hook=unique_pairs,
                               parse_constant=nonfinite)
             return reply(operate(data, build_receipt=build_receipt,oidc_token=current_oidc()))
+        except TemplateError as exc:
+            return reply({"error": str(exc)}, 400)
         except AssistantError as exc:
             return reply({"error": str(exc)}, exc.status)
         except CoreError:

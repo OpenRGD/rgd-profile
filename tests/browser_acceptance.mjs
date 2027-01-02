@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createRequire} from "node:module";
-import {access} from "node:fs/promises";
+import {access, rename} from "node:fs/promises";
 import path from "node:path";
 
 const {chromium} = createRequire(import.meta.url)(process.env.PROFILE_PLAYWRIGHT_MODULE);
@@ -58,6 +58,17 @@ try {
   assert.equal(await page.locator("#review").isHidden(),true);
   await page.locator("#discard").click();
   await page.waitForFunction(()=>document.querySelector("#public_name")?.value!=="Guided Research");
+  // Preset is only a comparison, then applies selected soft values to the draft.
+  await page.locator('#navigation [data-view="templates"]').click();
+  await page.locator('[data-preset="research"]').click();
+  await page.locator("#template-result").waitFor({state:"visible"});
+  assert.match(await page.locator("#template-origin").innerText(),/Research/);
+  assert.equal(await page.locator("#template-suggestions input:checked").count(),0);
+  await page.locator("#template-suggestions input").first().check();
+  await page.locator("#template-apply").click();
+  assert.equal(await page.locator("#review").isHidden(),true);
+  await page.locator("#discard").click();
+  await page.waitForFunction(()=>document.querySelector("#draft-badge")?.textContent==="BASE");
   const original = await page.locator("#public_name").inputValue();
   const originalRoot = await page.locator("#status").innerText();
   assert.match(originalRoot,/Verified/);
@@ -169,10 +180,49 @@ try {
   assert.equal(await page.locator("#aspiration_description_0").inputValue(),"Advance verified robotics research.");
   await page.getByRole("button",{name:"02_operation/social_identity.jsonc",exact:true}).click();
   await page.waitForFunction(() => document.querySelector("#source")?.textContent.includes("Profile Browser Research"));
+  // Reuse the actual first download as donor for a distinct target profile.
+  await page.locator("#name").fill("profile-template-target");
+  await page.getByRole("button",{name:"Create from Core"}).click();
+  await page.waitForFunction(()=>document.querySelector("#public_name")?.value!=="Profile Browser Research" &&
+    document.querySelector("#draft-badge")?.textContent==="BASE");
+  await page.locator("#public_name").fill("Template Target");
+  await page.locator('#navigation [data-view="templates"]').click();
+  await page.locator("#template-donor").setInputFiles(destination);
+  await page.locator("#template-compare").click();
+  await page.locator("#template-result").waitFor({state:"visible"});
+  assert.match(await page.locator("#template-origin").innerText(),/Imported verified RGD/);
+  assert.equal(await page.locator("#template-source-root").innerText(),revision);
+  assert(!((await page.locator("#template-suggestions").innerText()).includes("Public name")));
+  const language=page.locator("#template-suggestions label").filter({hasText:"Language"});
+  await language.locator("input").check();
+  const creativity=page.locator("#template-suggestions label").filter({hasText:"Creativity"});
+  await creativity.locator("input").check();
+  await page.locator("#template-apply").click();
+  assert.equal(await page.locator("#public_name").inputValue(),"Template Target");
+  assert.equal(await page.locator("#divergent_thinking_weight_float").inputValue(),"0.65");
+  await page.locator('#navigation [data-view="communication"]').click();
+  assert.equal(await page.locator("#language_default").inputValue(),"IT_IT");
+  assert.notEqual(await page.locator("#max_wpm_speed").inputValue(),"150");
+  await page.locator("#propose").click();
+  await page.locator("#review").waitFor({state:"visible"});
+  await page.locator("#confirm").click();
+  await page.locator("#saved").waitFor({state:"visible"});
+  const templateRoot=await page.locator("#root").innerText();
+  assert.notEqual(templateRoot,revision);
+  const [templateDownload]=await Promise.all([
+    page.waitForEvent("download"),page.locator("#export").click()
+  ]);
+  await templateDownload.saveAs(destination+".template.rgd");
+  await rename(destination+".template.rgd",destination);
+  await page.locator("#file").setInputFiles(destination);
+  await page.waitForFunction(root=>document.querySelector("#public_name")?.value==="Template Target" &&
+    document.querySelector("#status")?.textContent.includes(root) &&
+    document.querySelector("#saved")?.hidden===true,templateRoot);
+  console.log("PASS actual RGD donor reuse with selective transfer and verified target export");
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+1),"Mobile shell overflows");
   await page.getByRole("button",{name:"Overview",exact:false}).first().click();
-  assert.equal(await page.locator("#public_name").inputValue(),"Profile Browser Research");
+  assert.equal(await page.locator("#public_name").inputValue(),"Template Target");
   await page.setViewportSize({width:1280,height:800});
   if (previewMode) {
     // A separate browser context starts empty; reloading loses tab-only state.
@@ -188,7 +238,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log("PASS installed Profile + real Core + Chromium: create, discard, edit, verify, export, reimport");
   console.log("PASS draft preservation on review/confirm failure and success; stale review refused by UI; section continuity and mobile shell");
-  console.log("Source root:",revision);
+  console.log("Source root:",templateRoot);
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");

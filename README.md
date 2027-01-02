@@ -168,3 +168,33 @@ authorized live acceptance use scripts/ai_smoke.py (max 4 requests) in the
 reviewed installed environment, with PROFILE_AI_SMOKE=1 and the admitted
 credential. A protected remote browser test remains necessary for the
 actual request-time OIDC path. Do not add a billable GET health endpoint.
+
+
+## PROFILE-01D — Template Library & Profile Reuse
+
+The existing local and protected Preview workspaces offer three illustrative
+Orchestra presets (research, focused work, social collaboration), plus explicit
+comparison against another ordinary .rgd/.zip source. A donor must pass the
+existing archive boundary and actual pinned Core validation. Donor and target
+must declare the same standard version. Reuse matches existing canonical
+communication paths, the unique default Orchestra profile, aspiration ID plus
+satisfaction metric, and learning goal key plus target skill reference, never
+the editor's array index alone. Missing/ambiguous/incompatible fields are skipped.
+The complete identity domain (including name, role and pronoun), physical
+model, calibration, policy, measured progress and protected preferences are
+not transferred. Matching references do not establish full semantic compatibility.
+
+Both modes generate an advisory comparison against the current draft. All
+differences start unselected; a changed draft invalidates the comparison.
+Only selected values enter the existing draft and normal review/confirmation/
+Core seal/export workflow. The target is not replaced, and no document or
+identity is cloned. The actual RGD export can later serve as a donor; there
+is no second file format, database, network fetch, persistent library or AI call.
+Preview's combined compressed target+donor archive limit is 3 MB; the local
+editor supports an 8 MiB donor. No automatic transfer of images or manuals.
+
+Acceptance uses real Core and installed Profile: preset and donor comparison,
+reordered aspirations, incompatible learning references, wrong standard and
+tampered archives, exact protected-byte preservation, and both Chromium paths.
+The exact final template-derived export is reimported with the existing Console
+importer. Live model admission is independent and remains disabled until qualified.
