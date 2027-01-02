@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Independent local OpenRGD profile viewer and authoring workspace"
 requires-python = ">=3.10"
 readme = "README.md"
-dependencies = []
+license = "MIT"
+dependencies = ["rgd==0.1.1"]
 
 [project.scripts]
 rgd-profile = "rgd_profile.cli:main"

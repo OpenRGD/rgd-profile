@@ -1,4 +1,4 @@
-name: PROFILE-01F.2
+name: PROFILE-01F.2B
 on:
   pull_request:
 permissions:
@@ -219,14 +219,19 @@ jobs:
           CORE="$RUNNER_TEMP/profile-core-wheel"
           mkdir -p "$WHEELS" "$CORE"
           python -I - "$REPORT" <<'PY'
-          import hashlib, sys
+          import hashlib, json, sys
           from pathlib import Path
           from rgd_profile.core_adapter import CoreAdapter
           root = Path("/tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl")
-          assert hashlib.sha256(root.read_bytes()).hexdigest() == "0220ca290e2b0a5001c93fddfef479bd2a1b4d507e83c8583e35b38bd7c28e0e"
+          receipt = json.loads((Path(sys.argv[1]).parent/"profile-producer-candidate/producer-evidence.json").read_text())
+          assert "sha256:"+hashlib.sha256(root.read_bytes()).hexdigest() == receipt["artifact"]["sha256"]
+          assert receipt["license_expression"] == "MIT"
           CoreAdapter().write_build_receipt(Path(sys.argv[1])/"core-source-inventory.json")
           PY
           python -m pip wheel --no-build-isolation --no-index --no-deps ./profile-core-source -w "$CORE"
+          # Select the actual reviewed Core wheel as a local candidate for the
+          # root's declared exact dependency, never resolve the rgd name on PyPI.
+          cp "$CORE"/rgd-0.1.1-*.whl "$WHEELS/"
           python -m pip download --only-binary=:all: -c cognition-source/requirements-ci.txt -c cognition-source/requirements-rgd-ci.txt /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl "$CORE"/rgd-0.1.1-*.whl -d "$WHEELS"
           # Trusted review helpers only, not part of the installed editor.
           python -m pip install jsonschema==4.26.0 packaging==25.0
@@ -239,6 +244,10 @@ jobs:
           "$EDITOR" -m pip install --no-index --require-hashes --find-links "$WHEELS" -r "$REPORT/requirements.lock"
           "$EDITOR" -m pip check
           "$EDITOR" -m pip list --format=json > "$REPORT/installed-distributions.json"
+      - name: Collect exact public publisher evidence for owner review
+        if: matrix.python == '3.10'
+        run: |
+          python -B tools/collect_dependency_provenance.py "$RUNNER_TEMP/profile-editor-closure"
       - name: Actual offline Core-backed authoring roundtrip (test-only receipt)
         if: matrix.python == '3.10'
         run: |
