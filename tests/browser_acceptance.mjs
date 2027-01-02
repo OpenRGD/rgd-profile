@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createRequire} from "node:module";
-import {access, rename} from "node:fs/promises";
+import {access, rename, readFile, writeFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import path from "node:path";
 
 const {chromium} = createRequire(import.meta.url)(process.env.PROFILE_PLAYWRIGHT_MODULE);
@@ -238,8 +239,18 @@ try {
   assert.deepEqual(errors,[]);
   console.log("PASS installed Profile + real Core + Chromium: create, discard, edit, verify, export, reimport");
   console.log("PASS draft preservation on review/confirm failure and success; stale review refused by UI; section continuity and mobile shell");
+  // Test-only handoff receipt: keep exact transport bytes and independently
+  // observed verified source root separate. No runtime owner/activation claim.
+  await writeFile(destination+".receipt.json",JSON.stringify({
+    source_root:templateRoot,
+    archive_sha256:"sha256:"+createHash("sha256").update(await readFile(destination)).digest("hex")
+  })+"\n");
   console.log("Source root:",templateRoot);
 } finally {
   if (browser) await browser.close();
-  server.kill("SIGTERM");
+  if(server.exitCode===null&&server.signalCode===null){
+    const exited=new Promise(resolve=>server.once("exit",resolve));
+    server.kill("SIGTERM");
+    await exited;
+  }
 }

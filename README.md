@@ -198,3 +198,14 @@ reordered aspirations, incompatible learning references, wrong standard and
 tampered archives, exact protected-byte preservation, and both Chromium paths.
 The exact final template-derived export is reimported with the existing Console
 importer. Live model admission is independent and remains disabled until qualified.
+
+
+## PROFILE-01E — Cognition interoperability
+
+Reuse the existing Cognition C.2/C.3 installed consumer, its original Core
+pin and its actual selected-disclosure test producer. The real Profile
+browser download is staged without resealing and independently consumed
+with Profile absent from the consumer environment. The two existing soft
+weights are eligible; persona and aspirations require explicit selection
+and disclosure. No new runtime integration, activation or model calls.
+See [PROFILE-01E handoff and limits](docs/PROFILE-01E-COGNITION-INTEROP.md).
