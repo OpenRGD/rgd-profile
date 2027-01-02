@@ -11,7 +11,7 @@ packaged README. CI refuses changed root bytes.
 
 [Core #103](https://github.com/OpenRGD/openrgd/pull/103) introduces a distinct,
 explicit offline resource review through the existing Git and RECORD verifier
-at e325ebdcbf504f07d673be6efc30d457f6eec3e7. It rebuilds the exact Profile
+at 567eef5ef020f9d1d57f606d3207a85fde8a3539. It rebuilds the exact Profile
 wheel and compares actual UI assets; the existing D.4C CLI publication recipe
 remains unchanged. The new review is not an admitted build materials format.
 
@@ -21,7 +21,10 @@ Reuse the existing reviewed Core pin (2647c38320b3085a932a0c1eab3d9b1b3aa46e24)
 and the existing Cognition #45 constraints (ff4e8790fa8c5fe076366cd5491b87a78fef1bc5).
 Build Core with the same pinned build tools; resolve only the two explicit roots
 and the already reviewed constraints, collect actual wheels and reuse the
-common Core D.4A candidate_lock emitter at a1066436aec8e2efc3dc328261d2fb3052c77329.
+common Core candidate_application_lock emitter at 567eef5ef020f9d1d57f606d3207a85fde8a3539.
+The actual Pygments 2.20.0 pure wheel exceeds D.4A's 1 MiB ceiling.
+The shared candidate inventory records this explicitly under separate bounded
+review limits, preserving the existing admission verifier and pin syntax.
 Install offline with --require-hashes, compare installed versions and pip check.
 The current Profile wheel intentionally retains its original metadata. Core is
 a separate explicitly selected root here, not a secretly inferred dependency.

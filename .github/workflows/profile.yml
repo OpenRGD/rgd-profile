@@ -7,6 +7,7 @@ jobs:
   interoperability:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python: ['3.10', '3.12']
     env:
@@ -203,7 +204,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: OpenRGD/openrgd
-          ref: a1066436aec8e2efc3dc328261d2fb3052c77329
+          ref: 567eef5ef020f9d1d57f606d3207a85fde8a3539
           path: distribution-review
           persist-credentials: false
       - name: Prepare exact offline editor candidate from existing reviewed inputs
@@ -212,7 +213,7 @@ jobs:
           set -euo pipefail
           test "$(git -C profile-core-source rev-parse HEAD)" = 2647c38320b3085a932a0c1eab3d9b1b3aa46e24
           test "$(git -C cognition-source rev-parse HEAD)" = ff4e8790fa8c5fe076366cd5491b87a78fef1bc5
-          test "$(git -C distribution-review rev-parse HEAD)" = a1066436aec8e2efc3dc328261d2fb3052c77329
+          test "$(git -C distribution-review rev-parse HEAD)" = 567eef5ef020f9d1d57f606d3207a85fde8a3539
           REPORT="$RUNNER_TEMP/profile-editor-closure"
           WHEELS="$REPORT/wheelhouse"
           CORE="$RUNNER_TEMP/profile-core-wheel"
@@ -230,7 +231,7 @@ jobs:
           # Trusted review helpers only, not part of the installed editor.
           python -m pip install jsonschema==4.26.0 packaging==25.0
           REVIEW="$GITHUB_WORKSPACE/distribution-review/contracts"
-          export PYTHONPATH="$REVIEW/module-publication/v0.1.0:$REVIEW/publication-trust/v0.1.0:$REVIEW/publication-trust/v0.2.0"
+          export PYTHONPATH="$REVIEW/build-provenance/v0.3.0:$REVIEW/module-publication/v0.1.0:$REVIEW/publication-trust/v0.1.0:$REVIEW/publication-trust/v0.2.0"
           python -B tools/editor_closure_candidate.py "$REPORT"
           unset PYTHONPATH
           python -m venv "$RUNNER_TEMP/profile-editor-env"
