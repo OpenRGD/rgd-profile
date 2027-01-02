@@ -1,4 +1,4 @@
-name: PROFILE-01D
+name: PROFILE-01E
 on:
   pull_request:
 permissions:
@@ -89,3 +89,56 @@ jobs:
           assert not model["missing_modules"]
           print("PASS exact browser export consumed by existing Console importer")
           PY
+
+      - name: Checkout the existing Cognition consumer
+        if: matrix.python == '3.12'
+        uses: actions/checkout@v4
+        with:
+          repository: OpenRGD/rgd-cognition
+          ref: ff4e8790fa8c5fe076366cd5491b87a78fef1bc5
+          path: cognition-source
+          persist-credentials: false
+      - name: Checkout Cognition's existing Core pin
+        if: matrix.python == '3.12'
+        uses: actions/checkout@v4
+        with:
+          repository: OpenRGD/openrgd
+          ref: afe1a831b950a4e6560f0285a0103fc4eaa343b7
+          path: cognition-core
+          persist-credentials: false
+      - name: Stage actual browser export and reuse Cognition C.2 authoring fixtures
+        if: matrix.python == '3.12'
+        run: |
+          test "$(git -C cognition-source rev-parse HEAD)" = ff4e8790fa8c5fe076366cd5491b87a78fef1bc5
+          test "$(git -C cognition-core rev-parse HEAD)" = afe1a831b950a4e6560f0285a0103fc4eaa343b7
+          python -I tools/stage_cognition_export.py "$RUNNER_TEMP/profile-acceptance/profile-preview-revision.rgd" "$RUNNER_TEMP/profile-cog-browser"
+          env -u PYTHONPATH -u OPENAI_API_KEY -u AI_GATEWAY_API_KEY python -I cognition-source/tools/c2_profile_export_fixture.py "$RUNNER_TEMP/profile-cog-fixtures"
+      - name: Build and install existing Cognition wheel in independent environment
+        if: matrix.python == '3.12'
+        run: |
+          WHEELS="$RUNNER_TEMP/profile-cog-wheels"
+          mkdir -p "$WHEELS"
+          python -m pip wheel --no-deps ./cognition-source ./cognition-core -w "$WHEELS"
+          python -m pip download --only-binary=:all: -c cognition-source/requirements-ci.txt -c cognition-source/requirements-rgd-ci.txt "$WHEELS"/rgd_cognition-*.whl "$WHEELS"/rgd-*.whl -d "$WHEELS"
+          python -m venv "$RUNNER_TEMP/profile-cog-env"
+          COG="$RUNNER_TEMP/profile-cog-env/bin/python"
+          "$COG" -m pip install --no-index --find-links "$WHEELS" -c cognition-source/requirements-ci.txt -c cognition-source/requirements-rgd-ci.txt "$WHEELS"/rgd_cognition-*.whl "$WHEELS"/rgd-*.whl
+          "$COG" -m pip check
+          "$COG" -I -c 'from importlib.util import find_spec; assert find_spec("rgd_profile") is None; print("PASS independent consumer: Profile not installed")'
+      - name: Exact browser export through existing local Cognition CLI and conversation
+        if: matrix.python == '3.12'
+        run: |
+          ROOT="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LANG=C.UTF-8 \
+            "$RUNNER_TEMP/profile-cog-env/bin/python" -I "$ROOT/tools/verify_cognition_export.py" "$RUNNER_TEMP/profile-cog-browser"
+      - name: Reuse existing Cognition selected-disclosure and conversation acceptance
+        if: matrix.python == '3.12'
+        run: |
+          ROOT="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP"
+          for suite in tests_c2 tests_c3; do
+            env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LANG=C.UTF-8 \
+              C2_EXPORT_ROOT="$RUNNER_TEMP/profile-cog-fixtures" C2_CORE_CHECKOUT="$ROOT/cognition-core" \
+              "$RUNNER_TEMP/profile-cog-env/bin/python" -I -m unittest discover -s "$ROOT/cognition-source/$suite" -v
+          done
