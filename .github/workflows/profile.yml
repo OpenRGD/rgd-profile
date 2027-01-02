@@ -1,4 +1,4 @@
-name: PROFILE-01F
+name: PROFILE-01F.2
 on:
   pull_request:
 permissions:
@@ -7,6 +7,7 @@ jobs:
   interoperability:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python: ['3.10', '3.12']
     env:
@@ -139,7 +140,6 @@ jobs:
           PY
 
       - name: Checkout the existing Cognition consumer
-        if: matrix.python == '3.12'
         uses: actions/checkout@v4
         with:
           repository: OpenRGD/rgd-cognition
@@ -190,3 +190,65 @@ jobs:
               C2_EXPORT_ROOT="$RUNNER_TEMP/profile-cog-fixtures" C2_CORE_CHECKOUT="$ROOT/cognition-core" \
               "$RUNNER_TEMP/profile-cog-env/bin/python" -I -m unittest discover -s "$ROOT/cognition-source/$suite" -v
           done
+
+      - name: Checkout Profile's existing Core source pin
+        if: matrix.python == '3.10'
+        uses: actions/checkout@v4
+        with:
+          repository: OpenRGD/openrgd
+          ref: 2647c38320b3085a932a0c1eab3d9b1b3aa46e24
+          path: profile-core-source
+          persist-credentials: false
+      - name: Checkout shared dependency lock review tools
+        if: matrix.python == '3.10'
+        uses: actions/checkout@v4
+        with:
+          repository: OpenRGD/openrgd
+          ref: 567eef5ef020f9d1d57f606d3207a85fde8a3539
+          path: distribution-review
+          persist-credentials: false
+      - name: Prepare exact offline editor candidate from existing reviewed inputs
+        if: matrix.python == '3.10'
+        run: |
+          set -euo pipefail
+          test "$(git -C profile-core-source rev-parse HEAD)" = 2647c38320b3085a932a0c1eab3d9b1b3aa46e24
+          test "$(git -C cognition-source rev-parse HEAD)" = ff4e8790fa8c5fe076366cd5491b87a78fef1bc5
+          test "$(git -C distribution-review rev-parse HEAD)" = 567eef5ef020f9d1d57f606d3207a85fde8a3539
+          REPORT="$RUNNER_TEMP/profile-editor-closure"
+          WHEELS="$REPORT/wheelhouse"
+          CORE="$RUNNER_TEMP/profile-core-wheel"
+          mkdir -p "$WHEELS" "$CORE"
+          python -I - "$REPORT" <<'PY'
+          import hashlib, sys
+          from pathlib import Path
+          from rgd_profile.core_adapter import CoreAdapter
+          root = Path("/tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl")
+          assert hashlib.sha256(root.read_bytes()).hexdigest() == "0220ca290e2b0a5001c93fddfef479bd2a1b4d507e83c8583e35b38bd7c28e0e"
+          CoreAdapter().write_build_receipt(Path(sys.argv[1])/"core-source-inventory.json")
+          PY
+          python -m pip wheel --no-build-isolation --no-index --no-deps ./profile-core-source -w "$CORE"
+          python -m pip download --only-binary=:all: -c cognition-source/requirements-ci.txt -c cognition-source/requirements-rgd-ci.txt /tmp/profile-dist/rgd_profile-0.1.0-py3-none-any.whl "$CORE"/rgd-0.1.1-*.whl -d "$WHEELS"
+          # Trusted review helpers only, not part of the installed editor.
+          python -m pip install jsonschema==4.26.0 packaging==25.0
+          REVIEW="$GITHUB_WORKSPACE/distribution-review/contracts"
+          export PYTHONPATH="$REVIEW/build-provenance/v0.3.0:$REVIEW/module-publication/v0.1.0:$REVIEW/publication-trust/v0.1.0:$REVIEW/publication-trust/v0.2.0"
+          python -B tools/editor_closure_candidate.py "$REPORT"
+          unset PYTHONPATH
+          python -m venv "$RUNNER_TEMP/profile-editor-env"
+          EDITOR="$RUNNER_TEMP/profile-editor-env/bin/python"
+          "$EDITOR" -m pip install --no-index --require-hashes --find-links "$WHEELS" -r "$REPORT/requirements.lock"
+          "$EDITOR" -m pip check
+          "$EDITOR" -m pip list --format=json > "$REPORT/installed-distributions.json"
+      - name: Actual offline Core-backed authoring roundtrip (test-only receipt)
+        if: matrix.python == '3.10'
+        run: |
+          ROOT="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LANG=C.UTF-8 \
+            "$RUNNER_TEMP/profile-editor-env/bin/python" -I "$ROOT/tools/verify_editor_closure.py" "$RUNNER_TEMP/profile-editor-closure"
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.10'
+        with:
+          name: profile-editor-closure-candidate
+          path: ${{ runner.temp }}/profile-editor-closure/
+          retention-days: 7
